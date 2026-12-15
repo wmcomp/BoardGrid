@@ -15,6 +15,7 @@ export function BoardGrid<T extends object = PropsWithChildren>({
   gap = 0,
   onChange,
   readOnly,
+  showResizeHandles = true,
   transferGroup,
   verticalCompact = false,
   ...presentation
@@ -40,6 +41,7 @@ export function BoardGrid<T extends object = PropsWithChildren>({
       layouts,
       onChange: readOnly ? undefined : onChange,
       rows,
+      showResizeHandles,
       transferGroup,
       verticalCompact,
     }),
@@ -52,6 +54,7 @@ export function BoardGrid<T extends object = PropsWithChildren>({
       onChange,
       readOnly,
       rows,
+      showResizeHandles,
       transferGroup,
       verticalCompact,
     ],

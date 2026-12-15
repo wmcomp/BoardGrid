@@ -4,7 +4,7 @@ import type { useDashboardState } from './useDashboardState';
 
 export const DashboardContext = createContext<
   | (ReturnType<typeof useDashboardState> &
-      ReturnType<typeof useDashboardControls>)
+      Omit<ReturnType<typeof useDashboardControls>, 'drafts'>)
   | null
 >(null);
 

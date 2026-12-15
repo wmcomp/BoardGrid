@@ -17,6 +17,12 @@ type CalculationOptions = GridOptions & {
   keepGroupTargets?: boolean;
 };
 
+export type LayoutChange<T extends object> = {
+  dx: number;
+  dy: number;
+  items: LayoutItem<T>[];
+};
+
 type Box = Pick<LayoutItem, 'x' | 'y' | 'w' | 'h'>;
 
 export function countRows(items: readonly Box[]) {
@@ -325,7 +331,8 @@ export function calculateLayout<T extends object>(
   dy: number,
   options: CalculationOptions,
   handle?: ResizeHandle,
-) {
+  previousResize?: LayoutChange<T>,
+): LayoutChange<T> {
   const { cols = defaultColumns, rows } = options;
   const source = items[index];
   const unchanged = { dx: 0, dy: 0, items };
@@ -371,11 +378,17 @@ export function calculateLayout<T extends object>(
   }
   if (x === source.x && y === source.y && w === source.w && h === source.h)
     return unchanged;
+  // Track the moving edge. The east and south edges leave x and y unchanged.
+  const offsetX = handle?.includes('e') ? w - source.w : x - source.x;
+  const offsetY = handle?.includes('s') ? h - source.h : y - source.y;
+  // Within one resize gesture the original layout and handle are fixed.
+  // Reaching the same limit again cannot change the collision chain.
+  if (handle && previousResize?.dx === offsetX && previousResize.dy === offsetY)
+    return previousResize;
   const target = { ...source, h, w, x, y };
   return {
-    // Track the moving edge. The east and south edges leave x and y unchanged.
-    dx: handle?.includes('e') ? w - source.w : x - source.x,
-    dy: handle?.includes('s') ? h - source.h : y - source.y,
+    dx: offsetX,
+    dy: offsetY,
     items: resolveCollisions(items, source, target, bottom, options, handle),
   };
 }

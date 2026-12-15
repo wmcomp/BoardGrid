@@ -265,6 +265,92 @@ test('falls back to the standard preset for unknown example URLs', () => {
   expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
 });
 
+function selectPreset(key: string) {
+  fireEvent.change(screen.getByLabelText('Пресет'), { target: { value: key } });
+}
+
+test('edits after a read failure survive preset changes without overwriting the original', () => {
+  localStorage.setItem(storageKey, '{');
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  selectPreset(`${storageKey}.groups`);
+  expect(screen.queryByRole('alert')).toBeNull();
+  selectPreset(storageKey);
+  expect(screen.getByLabelText('Период')).toHaveValue('7');
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Автосохранение отключено',
+  );
+  expect(localStorage.getItem(storageKey)).toBe('{');
+  click('Сбросить данные');
+  click('Заменить текущим дашбордом');
+  selectPreset(`${storageKey}.groups`);
+  selectPreset(storageKey);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(readDashboard().dashboard.days).toBe(7);
+});
+
+test('deleting one or all presets clears only the corresponding drafts', () => {
+  const other = `${storageKey}.groups`;
+  const storage = Object.getPrototypeOf(localStorage) as Storage;
+  const write = rs.spyOn(storage, 'setItem').mockImplementation(() => {
+    throw new Error('Storage full');
+  });
+  try {
+    render(<DemoRouter />);
+    fireEvent.change(screen.getByLabelText('Период'), {
+      target: { value: '7' },
+    });
+    selectPreset(other);
+    fireEvent.change(screen.getByLabelText('Период'), {
+      target: { value: '90' },
+    });
+    selectPreset(storageKey);
+    expect(screen.getByLabelText('Период')).toHaveValue('7');
+    click('Настройки сетки');
+    click('Удалить сохранения');
+    click('Удалить');
+    selectPreset(other);
+    expect(screen.getByLabelText('Период')).toHaveValue('90');
+    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось сохранить');
+    selectPreset(storageKey);
+    expect(screen.getByLabelText('Период')).toHaveValue('30');
+    expect(screen.queryByRole('alert')).toBeNull();
+    click('Настройки сетки');
+    click('Удалить сохранения');
+    fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
+    click('Удалить');
+    selectPreset(other);
+    expect(screen.getByLabelText('Период')).toHaveValue('30');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(write).toHaveBeenCalledTimes(2);
+  } finally {
+    write.mockRestore();
+  }
+});
+
+test('undo to the saved dashboard discards a failed edit before switching presets', () => {
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  const storage = Object.getPrototypeOf(localStorage) as Storage;
+  const write = rs.spyOn(storage, 'setItem').mockImplementationOnce(() => {
+    throw new Error('Storage full');
+  });
+  try {
+    fireEvent.change(screen.getByLabelText('Период'), {
+      target: { value: '90' },
+    });
+    expect(screen.getByRole('alert')).toBeVisible();
+    click('Отменить');
+    selectPreset(`${storageKey}.groups`);
+    selectPreset(storageKey);
+    expect(screen.getByLabelText('Период')).toHaveValue('7');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(write).toHaveBeenCalledTimes(1);
+  } finally {
+    write.mockRestore();
+  }
+});
+
 test('older saves use the original grid defaults and settings follow the preset', () => {
   const { title, days, items } = example;
   localStorage.setItem(storageKey, JSON.stringify({ days, items, title }));
@@ -352,6 +438,47 @@ test('a failed deletion preserves the board and allows retry', () => {
     click('Удалить');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(localStorage.getItem(storageKey)).toBeNull();
+  } finally {
+    remove.mockRestore();
+  }
+});
+
+test('a partial deletion reports the remaining preset and keeps focus for retry', () => {
+  const other = `${storageKey}.groups`;
+  localStorage.setItem(other, JSON.stringify(groupedExample));
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  const settings = openDialog('Настройки сетки');
+  click('Удалить сохранения');
+  fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
+  expect(screen.getByText(/Все пресеты вернутся/)).toHaveTextContent(
+    'несохранённые черновики',
+  );
+  const confirm = screen.getByRole('button', { name: 'Удалить' });
+  confirm.focus();
+  const storage = Object.getPrototypeOf(localStorage) as Storage;
+  const original = storage.removeItem;
+  const remove = rs
+    .spyOn(storage, 'removeItem')
+    .mockImplementationOnce((key) => original.call(localStorage, key))
+    .mockImplementationOnce(() => {
+      throw new Error('Storage unavailable');
+    });
+  try {
+    fireEvent.click(confirm);
+    expect(localStorage.getItem(other)).toBeNull();
+    expect(readDashboard().dashboard.days).toBe(7);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Удалена только часть сохранений. Пресет «Стандартный» остался без изменений.',
+    );
+    expect(screen.getByRole('button', { name: 'Отменить' })).toBeEnabled();
+    expect(confirm).toHaveFocus();
+    fireEvent.click(confirm);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(screen.getByLabelText('Период')).toHaveValue('30');
+    expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+    expect(settings).toHaveFocus();
   } finally {
     remove.mockRestore();
   }
@@ -522,7 +649,22 @@ test('does not overwrite valid data when storage temporarily denies reads', () =
   }
 });
 
-test('only a successful confirmed reset enables saving after a failed restore', () => {
+test('deleting an unreadable save enables autosave on the next edit', () => {
+  localStorage.setItem(storageKey, '{');
+  render(<DemoRouter />);
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Автосохранение отключено',
+  );
+  click('Настройки сетки');
+  click('Удалить сохранения');
+  click('Удалить');
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(localStorage.getItem(storageKey)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  expect(readDashboard().dashboard.days).toBe(7);
+});
+
+test('replacing an unreadable save enables autosave only after a successful write', () => {
   localStorage.setItem(storageKey, '{');
   const storage = Object.getPrototypeOf(localStorage) as Storage;
   const write = rs.spyOn(storage, 'setItem').mockImplementationOnce(() => {

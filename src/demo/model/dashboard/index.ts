@@ -23,7 +23,6 @@ export {
   compactLayout,
   saveCompact,
   saveDesktop,
-  withoutResizing,
 } from './layout';
 export { readDashboard, removeDashboards, writeDashboard } from './storage';
 export type { Card, Dashboard, History, Kind, Period, Widget } from './types';

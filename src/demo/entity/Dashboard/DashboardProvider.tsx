@@ -6,12 +6,12 @@ import { type DashboardConfig, useDashboardState } from './useDashboardState';
 export function DashboardProvider({
   children,
   config,
-  controls,
+  controls: { drafts, ...controls },
 }: PropsWithChildren<{
   config: DashboardConfig;
   controls: ReturnType<typeof useDashboardControls>;
 }>) {
-  const state = useDashboardState(config);
+  const state = useDashboardState(config, drafts);
   return (
     <DashboardContext.Provider value={{ ...state, ...controls }}>
       {children}

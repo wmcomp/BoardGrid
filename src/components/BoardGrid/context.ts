@@ -17,6 +17,7 @@ export type Interaction = {
 export type Controls = {
   active?: Interaction;
   customHandle?: boolean;
+  showResizeHandles: boolean;
   start: (event: ReactPointerEvent, id: string, handle?: ResizeHandle) => void;
   step: (event: KeyboardEvent) => void;
   toggle: (

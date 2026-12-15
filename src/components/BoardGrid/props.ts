@@ -23,6 +23,8 @@ export type BoardGridProps<T extends object = PropsWithChildren> =
       layouts?: readonly LayoutInput<T>[];
       onChange?: (layouts: LayoutItem<T>[]) => void;
       readOnly?: boolean;
+      /** Show resize controls throughout the board without changing automatic placement rules. */
+      showResizeHandles?: boolean;
       transferGroup?: string;
     };
 

@@ -1085,6 +1085,39 @@ test('the auto-placement setting controls drops onto an occupied group', async (
   await target.locator('[data-board-card="orders"]').waitFor();
 });
 
+test('a wide chart fits the same group from either layout with resize handles hidden', async (t) => {
+  const page = await openDemo(t, { viewport: { height: 900, width: 1360 } });
+  const button = (name: string) =>
+    page.getByRole('button', { exact: true, name });
+  await button('Создать группу').click();
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Создать группу' })
+    .click();
+  await button('Настройки сетки').click();
+  await page.getByLabel('Изменение размера').uncheck();
+  await button('Применить').click();
+
+  const chart = page.locator('[data-board-card="dynamic"]');
+  const grouped = page.locator(
+    '[data-board-group] [data-board-card="dynamic"]',
+  );
+  for (const width of [1360, 900]) {
+    await page.setViewportSize({ height: 900, width });
+    await afterPaint(page);
+    assert.equal((await cardGeometry(chart))[2], width === 1360 ? 7 : 2);
+    await button('Настроить «Динамика выручки»').click();
+    await button('В группу «Группа 1»').click();
+    await grouped.waitFor();
+    await page.setViewportSize({ height: 900, width: 1360 });
+    await afterPaint(page);
+    assert.equal((await cardGeometry(grouped))[2], 6);
+    assert.equal(await page.locator('[data-resize]').count(), 0);
+    await button('Отменить').click();
+    await grouped.waitFor({ state: 'detached' });
+  }
+});
+
 test('the header fits narrow screens and keyboard deletion returns to grid settings', async (t) => {
   const page = await openDemo(t);
   const settings = page.getByRole('button', { name: 'Настройки сетки' });
@@ -1260,6 +1293,39 @@ async function failNextSave(page: Page) {
     };
   });
 }
+
+test('back and forward keep a failed save available for explicit retry', async (t) => {
+  const page = await openDemo(t);
+  const period = page.getByLabel('Период');
+  const preset = page.getByLabel('Пресет');
+  const retry = page.getByRole('button', { name: 'Повторить сохранение' });
+  const savedPeriod = () =>
+    page.evaluate(
+      (key) => JSON.parse(localStorage.getItem(key) ?? 'null').days,
+      storageKey,
+    );
+  await period.selectOption('7');
+  await failNextSave(page);
+  await period.selectOption('90');
+  await retry.waitFor();
+  await preset.selectOption({ label: 'С группами' });
+  await retry.waitFor({ state: 'hidden' });
+  assert.equal(await period.inputValue(), '30');
+  await page.goBack();
+  await retry.waitFor();
+  assert.equal(await period.inputValue(), '90');
+  assert.equal(await savedPeriod(), 7);
+  assert.ok(await page.getByRole('button', { name: 'Отменить' }).isDisabled());
+  await page.goForward();
+  await retry.waitFor({ state: 'hidden' });
+  await preset.selectOption({ label: 'Стандартный' });
+  await retry.click();
+  await retry.waitFor({ state: 'hidden' });
+  assert.equal(await savedPeriod(), 90);
+  await page.reload();
+  assert.equal(await period.inputValue(), '90');
+  assert.equal(await retry.count(), 0);
+});
 
 test('a write failure is visible at compact widths and a retry persists the edit', async (t) => {
   const page = await openDemo(t);

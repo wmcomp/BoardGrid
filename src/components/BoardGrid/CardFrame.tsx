@@ -33,7 +33,10 @@ export function CardFrame<T extends object, U extends object>({
       ? { cardId: layout.i, cardLabel: itemLabel?.trim() || layout.i }
       : null;
   const draggable = layout?.isDraggable === false ? null : target;
-  const resizable = layout?.isResizable === false ? null : target;
+  const resizable =
+    controls?.showResizeHandles && layout?.isResizable !== false
+      ? target
+      : null;
   const active =
     controls?.active?.id === layout?.i ? controls?.active : undefined;
 

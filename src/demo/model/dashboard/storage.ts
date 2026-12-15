@@ -113,13 +113,17 @@ export function readDashboard(
   }
 }
 
-export function removeDashboards(keys: string[]): boolean {
-  try {
-    for (const key of keys) localStorage.removeItem(key);
-    return true;
-  } catch {
-    return false;
+export function removeDashboards(keys: string[]): string[] {
+  const removed: string[] = [];
+  for (const key of keys) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      break;
+    }
+    removed.push(key);
   }
+  return removed;
 }
 
 export function writeDashboard(

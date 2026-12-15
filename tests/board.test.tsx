@@ -630,6 +630,118 @@ describe('pointer interaction', () => {
     });
   }
 
+  test('shows the first resize preview even when the card starts at maxW', () => {
+    const onChange = rs.fn();
+    const renderItem = rs.fn(() => null);
+    render(
+      <BoardGrid
+        cols={4}
+        layouts={[{ ...card, maxW: 1 }]}
+        onChange={onChange}
+        renderItem={renderItem}
+      />,
+    );
+    const grid = measure('', 400, 100);
+    const handle = resizeHandle('a', 'справа');
+    fireEvent.pointerDown(handle, point(99));
+    fireEvent.pointerMove(window, point(199));
+    expect(grid.parentElement?.style.minHeight).toBe('100px');
+    renderItem.mockClear();
+    fireEvent.pointerMove(window, point(299));
+    expect(renderItem).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window, point(299));
+    expect(grid.parentElement?.style.minHeight).toBe('');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  test('skips identical resize previews at maxW and follows the pointer back', () => {
+    const onChange = rs.fn();
+    const renderItem = rs.fn(() => null);
+    const item = { ...card, maxW: 3 };
+    render(
+      <BoardGrid
+        cols={6}
+        layouts={[item]}
+        onChange={onChange}
+        renderItem={renderItem}
+        rows={2}
+      />,
+    );
+    measure('', 600);
+    const handle = resizeHandle('a', 'справа');
+    const style = handle.closest<HTMLElement>('[data-board-card]')?.style;
+    fireEvent.pointerDown(handle, point(99));
+    fireEvent.pointerMove(window, point(299));
+    expect(style?.getPropertyValue('--board-card-width')).toBe('3');
+    renderItem.mockClear();
+    for (const x of [399, 499, 599]) fireEvent.pointerMove(window, point(x));
+    expect(renderItem).not.toHaveBeenCalled();
+    fireEvent.pointerMove(window, point(199));
+    expect(style?.getPropertyValue('--board-card-width')).toBe('2');
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.pointerUp(window, point(199));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith([{ ...item, w: 2 }]);
+  });
+
+  test('a corner at maxW still updates displaced cards when height changes', () => {
+    const onChange = rs.fn();
+    const item = { ...card, maxH: 3, maxW: 2 };
+    const neighbor = { ...card, i: 'b', x: 1 };
+    render(
+      <BoardGrid
+        cols={5}
+        layouts={[item, neighbor]}
+        onChange={onChange}
+        rows={4}
+      />,
+    );
+    measure('', 500, 400);
+    fireEvent.pointerDown(resizeHandle(), point(99, 99));
+    fireEvent.pointerMove(window, point(199, 99));
+    expect(cardY('b')).toBe('1');
+    fireEvent.pointerMove(window, point(399, 299));
+    expect(cardY('b')).toBe('3');
+    fireEvent.pointerMove(window, point(499, 399));
+    expect(cardY('b')).toBe('3');
+    fireEvent.pointerUp(window, point(599, 199));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith([
+      { ...item, h: 2, w: 2 },
+      { ...neighbor, y: 2 },
+    ]);
+  });
+
+  test('reserves scroll space at maxH and releases it on cancellation', () => {
+    const onChange = rs.fn();
+    const renderItem = rs.fn(() => null);
+    render(
+      <BoardGrid
+        cols={4}
+        layouts={[{ ...card, maxH: 2 }]}
+        onChange={onChange}
+        renderItem={renderItem}
+      />,
+    );
+    const grid = measure('', 400, 100);
+    const handle = resizeHandle('a', 'снизу');
+    fireEvent.pointerDown(handle, point(50, 99));
+    fireEvent.pointerMove(window, point(50, 199));
+    expect(grid.style.getPropertyValue('--board-rows')).toBe('2');
+    rs.mocked(grid.getBoundingClientRect).mockReturnValue(
+      new DOMRect(0, 0, 400, 200),
+    );
+    fireEvent.pointerMove(window, point(50, 299));
+    expect(grid.parentElement?.style.minHeight).toBe('200px');
+    renderItem.mockClear();
+    fireEvent.pointerMove(window, point(50, 399));
+    expect(renderItem).not.toHaveBeenCalled();
+    fireEvent.pointerCancel(handle, point(50, 399));
+    expect(grid.parentElement?.style.minHeight).toBe('');
+    expect(grid.style.getPropertyValue('--board-rows')).toBe('1');
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test('resizes beyond the grid with a gap and grows an unbounded board', () => {
     const onChange = rs.fn();
     render(

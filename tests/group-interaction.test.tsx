@@ -30,7 +30,7 @@ function mountBoard(
   initial: Tile[],
   options: Pick<
     BoardGridProps<typeof payload>,
-    'autoPlaceOnDrop' | 'canDrop' | 'verticalCompact'
+    'autoPlaceOnDrop' | 'canDrop' | 'showResizeHandles' | 'verticalCompact'
   > = {},
 ) {
   const onChange = rs.fn((next: Tile[]) => {
@@ -50,7 +50,9 @@ function mountBoard(
   const { rerender } = render(board(initial));
   // Simulate 100px cells. Group coordinates must be relative to their own grid.
   function grid(id: string, x: number, y: number, w: number, h: number) {
-    const element = document.querySelector(`[data-board-grid="${id}"]`);
+    const element = document.querySelector<HTMLElement>(
+      `[data-board-grid="${id}"]`,
+    );
     if (!element) throw new Error(`Missing grid: ${id}`);
     rs.spyOn(element, 'getBoundingClientRect').mockReturnValue(
       new DOMRect(x * 100, y * 100, w * 100, h * 100),
@@ -153,6 +155,57 @@ test('verticalCompact commits both packed groups in a single drop', () => {
   expect(screen.getByText(payload.value()).closest('[data-board-grid]')).toBe(
     b,
   );
+});
+
+test('hidden resize handles still allow a drop to narrow a widget and grow a full group', () => {
+  const occupied: Tile = { h: 2, i: 'busy', w: 2, x: 0, y: 0 };
+  const first = { ...left, children: [occupied] };
+  const wide = { ...card, w: 3, x: 3, y: 2 };
+  const { a, onChange, root } = mountBoard([first, right, wide], {
+    autoPlaceOnDrop: true,
+    showResizeHandles: false,
+  });
+  expect(root.querySelector('[data-resize]')).toBeNull();
+  drag('orders', [350, 250], [150, 150], a);
+  expect(onChange).toHaveBeenCalledWith([
+    { ...first, children: [occupied, { ...wide, w: 2, x: 0 }], h: 3 },
+    right,
+  ]);
+  expect(root.querySelector('[data-resize]')).toBeNull();
+  expect(
+    within(a).getByRole('button', { name: 'Переместить orders' }),
+  ).toBeEnabled();
+});
+
+test('hiding resize handles cancels a resize in a nested group', () => {
+  const props = {
+    layouts: [{ ...left, children: [{ ...card, x: 0 }] }],
+    onChange: rs.fn(),
+  };
+  const { rerender } = render(<BoardGrid {...props} />);
+  const resize = screen.getByRole('button', {
+    name: 'Изменить размер orders справа',
+  });
+  const grid = resize.closest('[data-board-grid]');
+  const frame = resize.closest('[data-board-card]');
+  if (!grid || !frame) throw new Error('Missing nested card');
+  rs.spyOn(grid, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 200, 200),
+  );
+  const point = {
+    button: 0,
+    clientX: 199,
+    clientY: 50,
+    isPrimary: true,
+    pointerId: 1,
+  };
+  fireEvent.pointerDown(resize, { ...point, clientX: 99 });
+  fireEvent.pointerMove(window, point);
+  expect(frame).toHaveStyle({ '--board-card-width': '2' });
+  rerender(<BoardGrid {...props} showResizeHandles={false} />);
+  expect(frame).toHaveStyle({ '--board-card-width': '1' });
+  fireEvent.pointerUp(window, point);
+  expect(props.onChange).not.toHaveBeenCalled();
 });
 
 test('dropping on a group header accepts a card and dropping on its own header returns it to the board', () => {

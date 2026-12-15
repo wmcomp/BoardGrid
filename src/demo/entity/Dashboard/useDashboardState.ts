@@ -23,7 +23,6 @@ import {
   removeDashboards,
   saveCompact,
   saveDesktop,
-  withoutResizing,
   writeDashboard,
 } from '../../model/dashboard';
 import { compactGap, desktopGap } from './constant';
@@ -38,9 +37,22 @@ export type DashboardConfig = {
 
 type Dialog = 'catalog' | 'grid' | 'group' | 'settings' | { cardId: string };
 
-export function useDashboardState(config: DashboardConfig) {
+export type DashboardDraft = ReturnType<typeof readDashboard> & {
+  baseline: Dashboard;
+  saveFailed: boolean;
+};
+
+export function useDashboardState(
+  config: DashboardConfig,
+  drafts: Map<string, DashboardDraft>,
+) {
   const { initial, storageKey } = config;
-  const [loaded] = useState(() => readDashboard(storageKey, initial));
+  const [loaded] = useState(() => {
+    const draft = drafts.get(storageKey);
+    if (draft) return draft;
+    const saved = readDashboard(storageKey, initial);
+    return { ...saved, baseline: saved.dashboard, saveFailed: false };
+  });
   const [{ past, current, future }, change] = useReducer(history, {
     current: loaded.dashboard,
     future: [],
@@ -48,35 +60,54 @@ export function useDashboardState(config: DashboardConfig) {
   });
   const { items, grid } = current;
   const compact = useCompactViewport();
-  const layouts = useMemo(() => {
-    const cards = compact ? compactLayout(items) : items;
-    return grid.resizable ? cards : withoutResizing(cards);
-  }, [compact, grid.resizable, items]);
+  const layouts = useMemo(
+    () => (compact ? compactLayout(items) : items),
+    [compact, items],
+  );
   const [dialog, openDialog] = useState<Dialog>();
   const [storageStatus, setStorageStatus] = useState(loaded.status);
   const needsReset = storageStatus === 'error';
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(loaded.saveFailed);
   // An untouched preset should not create a save, even after deletion.
-  const baseline = useRef(loaded.dashboard);
+  const baseline = useRef(loaded.baseline);
   const scrollTarget = useRef<string | undefined>(undefined);
+
+  const keepDraft = useCallback(
+    (failed: boolean) => {
+      drafts.set(storageKey, {
+        baseline: baseline.current,
+        dashboard: current,
+        saveFailed: failed,
+        status: storageStatus,
+      });
+    },
+    [current, drafts, storageKey, storageStatus],
+  );
 
   const save = useCallback(() => {
     if (!writeDashboard(current, storageKey)) {
+      keepDraft(true);
       setSaveFailed(true);
       return false;
     }
+    drafts.delete(storageKey);
     baseline.current = current;
     setStorageStatus('restored');
     setSaveFailed(false);
     return true;
-  }, [current, storageKey]);
+  }, [current, drafts, keepDraft, storageKey]);
 
   useEffect(() => {
-    // Only an explicit, successful replacement unlocks a failed restore.
-    if (!needsReset) {
-      if (current !== baseline.current) save();
-      else setSaveFailed(false);
-    }
+    // Returning to a draft must neither retry a write nor replace unreadable data.
+    if (drafts.get(storageKey)?.dashboard === current) return;
+    if (current === baseline.current) {
+      drafts.delete(storageKey);
+      setSaveFailed(false);
+    } else if (needsReset) keepDraft(saveFailed);
+    else save();
+  }, [current, drafts, keepDraft, needsReset, save, saveFailed, storageKey]);
+
+  useEffect(() => {
     const id = scrollTarget.current;
     if (id) {
       scrollTarget.current = undefined;
@@ -91,26 +122,29 @@ export function useDashboardState(config: DashboardConfig) {
       // The card can be taller than the viewport. Keep its controls in view.
       target?.focus();
     }
-  }, [current, needsReset, save]);
+  });
 
   function closeDialog() {
     openDialog(undefined);
   }
 
-  function deleteSaves(all: boolean) {
+  function deleteSaves(all: boolean): 'success' | 'partial' | 'error' {
     // Delete the visible preset last so a failed deletion leaves it usable.
     const others = all
       ? config.presets
           .map((preset) => preset.storageKey)
           .filter((key) => key !== storageKey)
       : [];
-    if (!removeDashboards([...others, storageKey])) return false;
+    const removed = removeDashboards([...others, storageKey]);
+    for (const key of removed) drafts.delete(key);
+    if (!removed.includes(storageKey))
+      return removed.length ? 'partial' : 'error';
     baseline.current = initial;
     setStorageStatus('missing');
     setSaveFailed(false);
     change({ reset: initial });
     closeDialog();
-    return true;
+    return 'success';
   }
 
   function commit(next: Dashboard, scrollTo?: string) {

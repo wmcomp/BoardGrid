@@ -7,7 +7,8 @@ export function DeleteSavesDialog({ close }: { close: () => void }) {
     config: { presets, storageKey },
     deleteSaves,
   } = useDashboard();
-  const [failed, setFailed] = useState(false);
+  const [all, setAll] = useState(false);
+  const [failure, setFailure] = useState<ReturnType<typeof deleteSaves>>();
   const preset = presets.find((item) => item.storageKey === storageKey);
   return (
     <Dialog close={close} title="Удалить сохранения?">
@@ -15,21 +16,32 @@ export function DeleteSavesDialog({ close }: { close: () => void }) {
         className="delete-saves"
         onSubmit={(event) => {
           event.preventDefault();
-          const all = new FormData(event.currentTarget).has('all');
-          if (!deleteSaves(all)) setFailed(true);
+          const result = deleteSaves(all);
+          if (result !== 'success') setFailure(result);
         }}
       >
         <p>
-          Пресет «{preset?.label}» вернётся к исходному виду. Его раскладки,
-          настройки и история изменений в этом браузере будут удалены. Отменить
-          это действие нельзя.
+          {all
+            ? 'Все пресеты вернутся к исходному виду.'
+            : `Пресет «${preset?.label}» вернётся к исходному виду.`}{' '}
+          В этом браузере будут удалены раскладки, настройки, несохранённые
+          черновики и история изменений. Отменить это действие нельзя.
         </p>
         <label>
-          <input name="all" type="checkbox" />
+          <input
+            checked={all}
+            onChange={(event) => setAll(event.currentTarget.checked)}
+            type="checkbox"
+          />
           Удалить сохранения всех пресетов
         </label>
-        {failed && (
-          <p role="alert">Не удалось удалить сохранения. Попробуйте ещё раз.</p>
+        {failure && (
+          <p role="alert">
+            {failure === 'partial'
+              ? `Удалена только часть сохранений. Пресет «${preset?.label}» остался без изменений.`
+              : 'Не удалось удалить сохранения.'}{' '}
+            Попробуйте ещё раз.
+          </p>
         )}
         <div className="grid-actions">
           <button className="btn" onClick={close} type="button">

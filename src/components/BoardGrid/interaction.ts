@@ -2,7 +2,12 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { autoScroll } from './autoScroll.js';
 import { arrows, clickTolerance } from './constant.js';
 import type { Controls, Interaction } from './context.js';
-import { calculateLayout, countRows, sharesColumns } from './layout.js';
+import {
+  calculateLayout,
+  countRows,
+  type LayoutChange,
+  sharesColumns,
+} from './layout.js';
 import { planTransfer, replace } from './transfer.js';
 import type { LayoutInput, LayoutItem, ResizeHandle } from './types.js';
 
@@ -14,6 +19,7 @@ export type Board<T extends object> = {
   items: LayoutItem<T>[];
   layouts: readonly LayoutInput<T>[];
   onChange?: (items: LayoutItem<T>[]) => void;
+  showResizeHandles: boolean;
   transferGroup?: string;
   verticalCompact: boolean;
 };
@@ -235,6 +241,7 @@ export function useInteraction<T extends object>(
         previous.board.verticalCompact !== grid.board.verticalCompact ||
         previous.board.cols !== grid.board.cols ||
         previous.board.rows !== grid.board.rows ||
+        previous.board.showResizeHandles !== grid.board.showResizeHandles ||
         previous.board.transferGroup !== grid.board.transferGroup ||
         previous.cols !== grid.cols ||
         previous.rows !== grid.rows ||
@@ -281,8 +288,17 @@ export function useInteraction<T extends object>(
     dx: number,
     dy: number,
     handle?: ResizeHandle,
+    previousResize?: LayoutChange<T>,
   ) {
-    const change = calculateLayout(items, index, dx, dy, layoutOptions, handle);
+    const change = calculateLayout(
+      items,
+      index,
+      dx,
+      dy,
+      layoutOptions,
+      handle,
+      previousResize,
+    );
     const next = change.items;
     if (handle || next === items || items[index].children) return change;
     // Keep drop targets in place, but allow another column to compact.
@@ -424,6 +440,7 @@ export function useInteraction<T extends object>(
     let lastDy = 0;
     let minHeight = rect.height;
     let previewItems = items;
+    let resizePreview: LayoutChange<T> | undefined;
     let shiftX = 0;
     let shiftY = 0;
     const scroll = autoScroll(element, move, signal);
@@ -525,16 +542,30 @@ export function useInteraction<T extends object>(
         );
       }
       if (!changed) return;
-      // Snapping can displace a raised group half a cell before the pointer
-      // reaches it. Keep that preview until the pointer enters or moves away.
       if (!destination) {
-        const next = previewLayout(index, dx, dy, handle).items;
-        if (
+        const change = previewLayout(index, dx, dy, handle, resizePreview);
+        const next = change.items;
+        if (handle) {
+          const previous = resizePreview;
+          resizePreview = change;
+          // Beyond a size limit, keep the first active frame and reserve
+          // any new scroll space even if the cards have stopped changing.
+          if (
+            previous &&
+            origin.height <= minHeight &&
+            sameGeometry(previewItems, next)
+          ) {
+            lastDx = dx;
+            lastDy = dy;
+            return;
+          }
+        } else if (
           board.verticalCompact &&
-          !handle &&
           !item.children &&
           previewItems !== items
         ) {
+          // Snapping can displace a raised group half a cell before the pointer
+          // reaches it. Keep that preview until the pointer enters or moves away.
           const x = Math.round((pointer.clientX - origin.left) / cells.unitX);
           const y = Math.round((pointer.clientY - origin.top) / cells.unitY);
           if (
@@ -599,7 +630,14 @@ export function useInteraction<T extends object>(
   };
 
   const controls = board.onChange
-    ? { active: preview, customHandle, start, step, toggle }
+    ? {
+        active: preview,
+        customHandle,
+        showResizeHandles: board.showResizeHandles,
+        start,
+        step,
+        toggle,
+      }
     : null;
   return {
     controls,

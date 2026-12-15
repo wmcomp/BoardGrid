@@ -62,6 +62,7 @@ export function DashboardCanvas() {
         />
       )}
       rowHeight={rowHeight}
+      showResizeHandles={grid.resizable}
       verticalCompact={grid.verticalCompact}
     />
   );
