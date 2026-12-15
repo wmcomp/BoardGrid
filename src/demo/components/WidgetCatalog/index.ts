@@ -1,0 +1,1 @@
+export { WidgetCatalog } from './WidgetCatalog';

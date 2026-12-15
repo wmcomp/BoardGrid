@@ -1,0 +1,332 @@
+.boardGridOuter {
+  flex: 1 1 auto;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.boardGrid {
+  /* Leave room for the 12px grip before spending column width on gaps. */
+  --cell-gap: clamp(
+    0px,
+    100cqw /
+    var(--board-columns) -
+    12px,
+    var(--board-gap)
+  );
+  /* Each independent board starts with square cells. Explicit rowHeight is inline. */
+  --board-row-height: calc(
+    (100cqw + var(--cell-gap)) /
+    var(--board-columns) -
+    var(--cell-gap)
+  );
+  position: relative;
+  column-gap: var(--cell-gap);
+  height: calc(
+    (var(--board-row-height) + var(--cell-gap)) *
+    var(--board-rows) -
+    var(--cell-gap)
+  );
+}
+
+.boardCard {
+  --step-x: calc((100% + var(--cell-gap)) / var(--board-columns));
+  --step-y: calc((100% + var(--cell-gap)) / var(--board-rows));
+  position: absolute;
+  top: calc(var(--step-y) * var(--board-card-position-y));
+  left: calc(var(--step-x) * var(--board-card-position-x));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--step-x) * var(--board-card-width) - var(--cell-gap));
+  height: calc(var(--step-y) * var(--board-card-height) - var(--cell-gap));
+}
+
+/* A BoardCard returned by a renderer fills the already positioned frame. */
+.contentCard {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Only a group rendered inside a widget has a fixed vertical budget.
+   A standalone BoardCard keeps its intrinsic grid height. */
+.contentCard > .groupGrid {
+  flex: 1 1 0px;
+  min-height: 0;
+  overflow: clip;
+}
+:where(.contentCard) > .groupGrid > .boardGridOuter,
+:where(.contentCard) > .groupGrid > .boardGridOuter > .boardGrid {
+  height: 100%;
+}
+
+.active {
+  z-index: 3;
+  user-select: none;
+  outline: 2px solid var(--board-card-resize-color, #385bf6);
+  outline-offset: 2px;
+}
+
+.pointer {
+  pointer-events: none;
+  opacity: 0.84;
+}
+
+.title {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 6px 46px 6px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* A short row must still leave space for the widget or its embedded grid. */
+.boardGrid :where(.boardCard:not([data-board-group]), .contentCard) > .title {
+  align-content: center;
+  min-height: min(32px, 60%);
+  max-height: 60%;
+  padding-block: 0;
+}
+
+.handle {
+  --edge-width: min(18px, 100% / 6);
+  box-sizing: border-box;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  color: var(--board-card-handle-color, #66758f);
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  scroll-margin: 40px;
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+}
+
+.handle:active {
+  cursor: grabbing;
+}
+.handle:disabled {
+  touch-action: auto;
+  cursor: default;
+}
+
+/* An authored header padding replaces this default instead of adding to it. */
+:where(
+  .boardCard:has(> [data-resize="nw"]) > header:has(> .handle:first-child)
+) {
+  box-sizing: border-box;
+  padding-inline-start: min(18px, 100% / 6);
+}
+:where(.boardCard:has(> [data-resize="nw"]) > header > .handle:first-child) {
+  max-width: 25%;
+}
+.handle:hover,
+.handle:focus-visible {
+  color: var(--board-card-resize-color, #385bf6);
+  background: #385bf614;
+}
+
+.defaultHandle,
+.resize {
+  position: absolute;
+  z-index: 2;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.defaultHandle {
+  top: min(4px, 6%);
+  right: min(37.5%, max(3px, var(--edge-width)));
+  width: min(24px, 25%);
+  height: min(24px, 88%);
+}
+
+.defaultHandle svg,
+.resize svg {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.resize {
+  width: var(--edge-width);
+  height: min(18px, 25%);
+  color: var(--board-card-resize-color, #385bf6);
+  opacity: 0.35;
+}
+
+/* Show keyboard focus beyond the icon without enlarging its pointer target. */
+.defaultHandle:focus-visible,
+.resize:focus-visible {
+  outline: 2px solid var(--board-card-resize-color, #385bf6);
+  outline-offset: 2px;
+}
+
+.resize[aria-pressed="false"]::before {
+  box-sizing: border-box;
+  width: min(8px, 100%);
+  height: min(8px, 100%);
+  content: "";
+  border: 0 solid currentColor;
+}
+.resize:hover,
+.resize:focus-visible,
+.active > .resize {
+  opacity: 1;
+}
+.resize[data-resize^="n"] {
+  top: 0;
+}
+.resize[data-resize^="s"] {
+  bottom: 0;
+}
+.resize[data-resize$="w"] {
+  left: 0;
+}
+.resize[data-resize$="e"] {
+  right: 0;
+}
+.resize[data-resize^="n"]::before {
+  border-top-width: 2px;
+}
+.resize[data-resize^="s"]::before {
+  border-bottom-width: 2px;
+}
+.resize[data-resize$="w"]::before {
+  border-left-width: 2px;
+}
+.resize[data-resize$="e"]::before {
+  border-right-width: 2px;
+}
+.resize[data-resize="n"],
+.resize[data-resize="s"] {
+  left: 50%;
+  cursor: ns-resize;
+  translate: -50% 0;
+}
+.resize[data-resize="e"],
+.resize[data-resize="w"] {
+  top: 50%;
+  cursor: ew-resize;
+  translate: 0 -50%;
+}
+.resize[data-resize="se"],
+.resize[data-resize="nw"] {
+  cursor: nwse-resize;
+}
+.resize[data-resize="ne"],
+.resize[data-resize="sw"] {
+  cursor: nesw-resize;
+}
+
+.handle[aria-pressed="true"] {
+  z-index: 3;
+  color: white;
+  cursor: pointer;
+  background: #385bf6;
+}
+
+.boardCard[data-board-group] {
+  background: var(--board-group-background, #f3f6fa);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px var(--board-group-border, #d9e0ed);
+}
+
+/* A standalone group's inner grid has no intrinsic width without a header. */
+.boardCard:where([data-board-group]:not(.boardGrid *)) {
+  position: relative;
+  width: 100%;
+}
+
+/* Only a parent grid supplies definite dimensions on both axes. */
+.boardGrid .boardCard[data-board-group] {
+  --header-height: min(32px, 25cqh);
+  --edge-height: 15cqh;
+  container-type: size;
+}
+
+.boardGrid .boardCard[data-board-group] > .title {
+  flex: none;
+  height: var(--header-height);
+  min-height: 0;
+  padding-block: min(6px, 2cqh);
+  font-size: min(1em, 18cqh);
+  line-height: 1.15;
+}
+
+.boardCard[data-board-group] > .defaultHandle {
+  top: min(4px, 4%);
+  right: var(--edge-width);
+  height: min(24px, 19%);
+}
+
+/* Keep a pixel of clearance at small sizes. Fractional edges can otherwise
+   intercept the adjacent cell's resize button after browser hit testing. */
+.boardCard[data-board-group] > .resize {
+  width: min(18px, max(1px, 100% / 6 - 1px));
+  height: min(18px, max(1px, var(--edge-height) - 1px));
+}
+
+/* A hidden or custom header may take less space than the parent's controls. */
+.boardCard > .boardGridOuter {
+  --header-space: 0px;
+  --edge-space: 0px;
+  max-height: calc(
+    100% -
+    var(--edge-space) -
+    max(var(--header-space), var(--edge-space))
+  );
+  margin-top: auto;
+  margin-bottom: var(--edge-space);
+  container-type: size;
+}
+
+/* Shrink nested gaps before they consume the space for a 24px control.
+   Expose the used length to pointer hit testing through column-gap. */
+.boardCard > .boardGridOuter > .boardGrid {
+  --cell-gap: clamp(
+    0px,
+    min(100cqw / var(--board-columns), 100cqh / var(--board-rows)) -
+    24px,
+    var(--board-gap)
+  );
+}
+.boardCard:has(> .defaultHandle) > .boardGridOuter {
+  --header-space: var(--header-height);
+}
+.boardCard:has(> .resize) > .boardGridOuter {
+  --edge-space: min(var(--board-group-inset, 18px), var(--edge-height));
+  margin-inline: min(var(--board-group-inset, 18px), 100% / 6);
+}
+
+.boardGrid[data-board-drop] {
+  --drop-color: var(--board-card-resize-color, #385bf6);
+  outline: 2px dashed var(--drop-color);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+.boardGrid[data-board-drop="blocked"] {
+  --drop-color: #d34457;
+}
+
+.boardGrid[data-board-drop]::after {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  content: "";
+  background: var(--drop-color);
+  border-radius: inherit;
+  opacity: 0.09;
+}

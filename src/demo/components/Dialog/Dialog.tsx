@@ -1,0 +1,63 @@
+import { type ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { Icon } from '../Icon';
+
+export function Dialog({
+  title,
+  close,
+  fallbackFocus,
+  children,
+}: {
+  title: string;
+  close: () => void;
+  fallbackFocus?: () => HTMLElement | null | undefined;
+  children: ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const opener = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    opener.current = document.activeElement;
+    el?.showModal();
+    // Close while the dialog is still connected so the browser restores focus.
+    return () => el?.close();
+  }, []);
+
+  useEffect(() => {
+    const el = dialog.current;
+    return () => {
+      // The same update can remove the opener or mount it under a new parent.
+      if (el?.isConnected) return;
+      const previous = opener.current;
+      const active = document.activeElement;
+      if (active !== document.body && active !== previous) return;
+      if (
+        previous instanceof HTMLElement &&
+        previous !== document.body &&
+        previous.isConnected
+      ) {
+        if (active !== previous) previous.focus();
+        // Native close restores focus without scrolling after a layout change.
+        previous.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+      } else {
+        fallbackFocus?.()?.focus();
+      }
+    };
+  }, [fallbackFocus]);
+
+  return (
+    <dialog aria-label={title} onCancel={close} ref={dialog}>
+      <header className="panel-title">
+        <h2>{title}</h2>
+        <button
+          aria-label="Закрыть"
+          className="icon-button"
+          onClick={close}
+          type="button"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+      {children}
+    </dialog>
+  );
+}

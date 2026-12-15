@@ -1,0 +1,209 @@
+.canvas {
+  --board-group-background: #e9eef9;
+  --board-group-border: #ccd7ef;
+}
+
+.canvas > div > [data-board-grid]:has([data-board-leaving])::before {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  height: 56px;
+  color: #3453bc;
+  content: "Вернуть на дашборд";
+  background: #e8eeff;
+  border: 1px dashed #7e9bfe;
+  border-radius: 12px;
+}
+
+.canvas [data-board-group] {
+  /* This frame already reserves the bottom corner with its own padding. */
+  --board-group-inset: 0px;
+  padding: 10px 14px 18px;
+}
+.group-header {
+  display: flex;
+  flex-shrink: 0;
+  gap: 9px;
+  align-items: center;
+  height: 30px;
+  margin: 0 3px 9px;
+  color: #293c66;
+}
+.group-header > svg {
+  color: var(--blue);
+}
+.group-header h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.group-header .widget-controls {
+  --board-card-handle-color: #7788aa;
+}
+.group-count {
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  background: #d7e1fa;
+  border-radius: 12px;
+}
+.canvas [data-board-group] [data-board-grid]:empty::before {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #687a9b;
+  content: "Группа пуста";
+  border: 1px dashed #b5c3df;
+  border-radius: 12px;
+}
+.canvas.editing [data-board-group] [data-board-grid]:empty::before {
+  content: "Перетащите виджет сюда";
+}
+.canvas [data-board-drop="allowed"] {
+  --board-card-resize-color: var(--blue);
+}
+.canvas [data-board-group]:has([data-board-drop="allowed"]) {
+  --board-group-background: #dbe4ff;
+  --board-group-border: #6481f5;
+}
+.canvas [data-board-group]:has([data-board-drop="blocked"]) {
+  --board-group-background: #ffedf0;
+  --board-group-border: #d34457;
+}
+.canvas [data-board-group] .summary {
+  padding-block: 10px;
+}
+.canvas [data-board-group] .summary .metric > strong {
+  margin-top: 4px;
+  font-size: clamp(17px, 11cqw, 28px);
+}
+.canvas [data-board-group] .summary .metric-footer {
+  height: 26px;
+}
+.canvas [data-board-group] .metric-footer > svg {
+  height: 31px;
+}
+.canvas [data-board-group] .summary .icon-tile {
+  width: 26px;
+  height: 26px;
+}
+.canvas [data-board-group] .widget:not(.summary) {
+  padding: 14px;
+}
+.canvas [data-board-group] .widget > header {
+  gap: 5px;
+}
+.canvas [data-board-group] .widget:not(.summary) > header {
+  margin-bottom: 9px;
+}
+
+.create-group {
+  flex-direction: column;
+  gap: 16px;
+  align-items: stretch;
+}
+.create-group fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.create-group legend,
+.destinations h3 {
+  padding: 0;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--muted);
+}
+.group-picker {
+  max-height: 35vh;
+  overflow-y: auto;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.group-picker label {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.group-picker label:hover,
+.group-picker label:has(:checked) {
+  background: #f0f4ff;
+}
+.group-picker input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--blue);
+}
+.create-group p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.destinations button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.destinations button small {
+  margin-left: auto;
+  white-space: nowrap;
+}
+@media (max-width: 890px) {
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .actions {
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 540px) {
+  .add-group span,
+  .add-label {
+    display: none;
+  }
+  .actions .primary > span::first-letter {
+    text-transform: uppercase;
+  }
+  .actions {
+    justify-content: space-between;
+  }
+  .actions .add-group svg:first-child {
+    display: block;
+  }
+  .canvas [data-board-group] {
+    padding-inline: 9px;
+  }
+  .canvas [data-board-group] .summary .icon-tile {
+    display: none;
+  }
+}
+.canvas [data-board-group] .categories {
+  gap: 6px;
+  margin-block: 3px;
+}
+.canvas [data-board-group] .categories li > div {
+  margin-top: 6px;
+}
+.canvas [data-board-group] .categories li div {
+  height: 6px;
+}
+@container (width < 450px) {
+  .canvas [data-board-group] .order-table tr {
+    padding: 3px 0;
+  }
+  .canvas [data-board-group] .order-table td {
+    height: 19px;
+  }
+}

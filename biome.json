@@ -41,10 +41,30 @@
 		},
 		"enabled": true,
 		"rules": {
-			"recommended": true
+			"preset": "recommended",
+			"suspicious": {
+				"noImportCycles": "error"
+			}
 		}
-		
 	},
+	"markdown": {
+		"formatter": {
+			"enabled": false
+		}
+	},
+	"overrides": [
+		{
+			"assist": {
+				"actions": {
+					"source": {
+						"useSortedKeys": "off",
+						"useSortedPackageJson": "on"
+					}
+				}
+			},
+			"includes": ["package.json"]
+		}
+	],
 	"vcs": {
 		"clientKind": "git",
 		"enabled": true,

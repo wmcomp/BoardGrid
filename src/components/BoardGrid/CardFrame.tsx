@@ -1,0 +1,99 @@
+import { clsx } from 'clsx';
+import { type CSSProperties, type ReactNode, useContext } from 'react';
+import { BoardDragHandle } from './BoardDragHandle.js';
+import { directions } from './constant.js';
+import { DraggableCard, GridCardContext, GridControls } from './context.js';
+import { HandleButton } from './HandleButton.js';
+import type { CardFrameProps } from './props.js';
+import css from './style.module.css';
+import type { LayoutItem } from './types.js';
+
+export function CardFrame<T extends object, U extends object>({
+  layout,
+  local,
+  itemLabel,
+  groupHeader,
+  children,
+  className,
+  style,
+  ...props
+}: CardFrameProps<T, U>) {
+  const controls = useContext(GridControls);
+  const parent = useContext(GridCardContext);
+  const nested = parent !== null && typeof parent !== 'function';
+  const { x = 0, y = 0, w = 1, h = 1 } = layout ?? {};
+  const title =
+    local?.title ?? layout?.title ?? (layout?.children ? 'Группа' : undefined);
+  // A local title (including an explicit false) takes precedence over the
+  // board's title even if renderItem creates a new React element for it.
+  const inheritedTitle = nested && parent.id === layout?.i && parent.ownsTitle;
+  const ownsTitle = inheritedTitle || groupHeader != null || title != null;
+  const target =
+    controls && layout && !layout.static
+      ? { cardId: layout.i, cardLabel: itemLabel?.trim() || layout.i }
+      : null;
+  const draggable = layout?.isDraggable === false ? null : target;
+  const resizable = layout?.isResizable === false ? null : target;
+  const active =
+    controls?.active?.id === layout?.i ? controls?.active : undefined;
+
+  function widget<V extends object>(source?: LayoutItem<V>) {
+    const { component: Component, payload } = source ?? {};
+    if (Component) return <Component {...(payload ?? ({} as V))} />;
+    return (payload as { children?: ReactNode } | undefined)?.children;
+  }
+
+  // The explicit card and board may use different component prop types.
+  let content = children;
+  if (content === undefined)
+    content =
+      local?.component || local?.payload ? widget(local) : widget(layout);
+
+  return (
+    <div
+      {...props}
+      className={clsx(
+        nested ? css.contentCard : css.boardCard,
+        active && css.active,
+        active?.mode === 'pointer' && css.pointer,
+        className,
+      )}
+      data-board-card={nested ? undefined : layout?.i}
+      data-board-group={!nested && layout?.children ? layout.i : undefined}
+      style={
+        nested
+          ? style
+          : ({
+              '--board-card-height': h,
+              '--board-card-position-x': x,
+              '--board-card-position-y': y,
+              '--board-card-width': w,
+              ...style,
+            } as CSSProperties)
+      }
+    >
+      <DraggableCard.Provider value={draggable}>
+        {(!controls?.customHandle ||
+          (layout?.children && groupHeader == null)) && (
+          <BoardDragHandle className={css.defaultHandle} />
+        )}
+        <GridCardContext.Provider value={{ id: layout?.i, ownsTitle }}>
+          {groupHeader ??
+            (!inheritedTitle && title != null && typeof title !== 'boolean' && (
+              <div className={css.title}>{title}</div>
+            ))}
+          {content}
+        </GridCardContext.Provider>
+      </DraggableCard.Provider>
+      {resizable &&
+        (layout?.resizeHandles ?? directions).map((handle) => (
+          <HandleButton
+            {...resizable}
+            handle={handle}
+            key={handle}
+            title="Потяните мышью или нажмите для изменения размера стрелками"
+          />
+        ))}
+    </div>
+  );
+}

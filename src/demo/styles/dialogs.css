@@ -1,0 +1,77 @@
+dialog {
+  width: min(470px, 94%);
+  padding: 25px;
+  color: inherit;
+  background: white;
+  border: none;
+  border-radius: 18px;
+  box-shadow: 0 20px 60px #0d183e30;
+}
+dialog::backdrop {
+  background: #16234352;
+}
+.panel-title {
+  margin-bottom: 22px;
+}
+dialog h2 {
+  font-size: 21px;
+}
+dialog form {
+  gap: 10px;
+  align-items: flex-end;
+}
+dialog label {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: #47526b;
+}
+dialog input {
+  width: 100%;
+  height: 40px;
+  padding: 0 10px;
+  margin-top: 6px;
+  font-size: 15px;
+  color: #172038;
+  border: 1px solid #c8d1e4;
+  border-radius: 8px;
+}
+.catalog {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.catalog button {
+  gap: 10px;
+  min-height: 74px;
+  padding: 12px;
+  font-weight: 550;
+  text-align: left;
+  border: 1px solid var(--stroke);
+  border-radius: 12px;
+}
+.settings {
+  padding-top: 14px;
+  margin-top: 22px;
+  border-top: 1px solid var(--stroke);
+}
+.settings button,
+.settings a {
+  gap: 10px;
+  width: 100%;
+  padding: 11px;
+  color: inherit;
+  text-decoration: none;
+  border-radius: 8px;
+}
+.catalog button:hover {
+  background: #f7f9ff;
+  border-color: var(--blue);
+}
+.settings .danger {
+  color: #cd3148;
+}
+.settings .danger:hover {
+  color: #be2d41;
+  background: #fff1f3;
+}

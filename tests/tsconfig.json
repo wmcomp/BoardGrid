@@ -1,7 +1,10 @@
 {
 	"compilerOptions": {
-		"types": ["@testing-library/jest-dom"]
+		"paths": {
+			"board-grid": ["../src/components/BoardGrid/index.ts"]
+		},
+		"types": ["@testing-library/jest-dom", "node"]
 	},
 	"extends": "../tsconfig.json",
-	"include": ["./"]
+	"include": ["./", "../src/env.d.ts", "../rstest.setup.ts"]
 }
