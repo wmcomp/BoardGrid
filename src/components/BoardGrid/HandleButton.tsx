@@ -1,7 +1,7 @@
 import { clsx } from 'clsx';
 import { useContext } from 'react';
 import { handles } from './constant.js';
-import { GridControls } from './context.js';
+import { BoardStyleless, GridControls } from './context.js';
 import type { HandleButtonProps } from './props.js';
 import css from './style.module.css';
 
@@ -18,6 +18,7 @@ export function HandleButton({
   ...props
 }: HandleButtonProps) {
   const controls = useContext(GridControls);
+  const styleless = useContext(BoardStyleless);
   if (!controls) return null;
   const active = controls.active;
   const selected = active?.id === cardId && active.handle === handle;
@@ -30,9 +31,16 @@ export function HandleButton({
           ? `Изменить размер ${cardLabel} ${handles[handle]}`
           : `Переместить ${cardLabel}`
       }
-      className={clsx(css.handle, handle && css.resize, className)}
+      className={clsx(
+        css.handle,
+        !styleless && css.styled,
+        handle && css.resize,
+        className,
+      )}
       {...props}
       aria-pressed={pressed}
+      data-board-drag={handle ? undefined : ''}
+      data-board-styleless={styleless ? '' : undefined}
       data-resize={handle}
       onClick={(event) => {
         onClick?.(event);

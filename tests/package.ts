@@ -55,6 +55,25 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
     }
   }
 
+  // The core entry has no external runtime imports, even in isolation.
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import { createLayout, transferItem, updateLayout } from 'board-grid/core';
+     import assert from 'node:assert/strict';
+     import { readFileSync } from 'node:fs';
+     const code = readFileSync(new URL(import.meta.resolve('board-grid/core')));
+     const isolated = await import('data:text/javascript;base64,' + code.toString('base64'));
+     assert.deepEqual(Object.keys(isolated).sort(), ['createLayout','transferItem','updateLayout']);
+     const items = createLayout([{i:'card'},{i:'g',children:[]}]);
+     assert.equal(updateLayout(items,'card',0,1)[0].y,1);
+     assert.equal(transferItem(items,'card',{to:['g']})[0].children.length,1);`,
+    ],
+    { cwd: app, stdio: 'inherit' },
+  );
+
   const blocks = [...readme.matchAll(/^```(tsx?)\r?\n([\s\S]*?)^```/gm)];
   assert.ok(blocks.some(([, , code]) => code.includes('BoardDragHandle')));
   assert.ok(blocks.some(([, , code]) => code.includes('getItemLabel')));
@@ -65,7 +84,7 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
   );
   assert.ok(blocks.some(([, , code]) => code.includes('transferItem')));
   const sources = blocks.map(([, extension, code], index) => {
-    assert.ok(code.includes("from 'board-grid'"));
+    assert.ok(/from 'board-grid(?:\/core)?'/.test(code));
     const name = `Example${index}.${extension}`;
     writeFileSync(join(app, name), code);
     return name;

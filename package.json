@@ -8,6 +8,10 @@
 			"types": "./lib/index.d.ts",
 			"import": "./lib/index.js"
 		},
+		"./core": {
+			"types": "./lib/BoardGrid/core.d.ts",
+			"import": "./lib/core.js"
+		},
 		"./style.css": {
 			"types": "./lib/style.css.d.ts",
 			"default": "./lib/style.css"
@@ -19,6 +23,7 @@
 		"ROADMAP.md"
 	],
 	"scripts": {
+		"bench": "npm run build:lib && node tests/benchmark.ts",
 		"build": "rsbuild build",
 		"build:lib": "rsbuild build --config rsbuild.lib.config.ts && tsc -p tsconfig.lib.json",
 		"check": "biome check --write",

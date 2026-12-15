@@ -39,3 +39,5 @@ type RenderCard = <T extends object>(
 export const GridCardContext = createContext<
   { id?: string; ownsTitle: boolean } | RenderCard | null
 >(null);
+
+export const BoardStyleless = createContext(false);

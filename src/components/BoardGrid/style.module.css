@@ -1,18 +1,36 @@
+/* Growing an unbounded board changes its own height. Do not invalidate
+   inherited styles of every widget when only the row count changes. */
+@property --board-rows {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 .boardGridOuter {
   flex: 1 1 auto;
   min-height: 0;
   container-type: inline-size;
 }
 
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
+  border: 0;
+}
+
 .boardGrid {
-  /* Leave room for the 12px grip before spending column width on gaps. */
-  --cell-gap: clamp(
-    0px,
-    100cqw /
-    var(--board-columns) -
-    12px,
-    var(--board-gap)
-  );
+  /* Root rows grow with their gaps. Only the width has a fixed budget. */
+  --gap-limit-x: calc(100cqw / var(--board-columns) - 12px);
+  --gap-limit-y: var(--board-row-gap);
+  --cell-gap: clamp(0px, var(--gap-limit-x), var(--board-gap));
+  --cell-row-gap: clamp(0px, var(--gap-limit-y), var(--board-row-gap));
+  --step-y: calc((100% + var(--cell-row-gap)) / var(--board-rows));
   /* Each independent board starts with square cells. Explicit rowHeight is inline. */
   --board-row-height: calc(
     (100cqw + var(--cell-gap)) /
@@ -20,17 +38,33 @@
     var(--cell-gap)
   );
   position: relative;
+  row-gap: var(--cell-row-gap);
   column-gap: var(--cell-gap);
   height: calc(
-    (var(--board-row-height) + var(--cell-gap)) *
+    (var(--board-row-height) + var(--cell-row-gap)) *
     var(--board-rows) -
-    var(--cell-gap)
+    var(--cell-row-gap)
   );
+}
+
+/* An automatic grid grows by a whole row step. Fixed-height child grids
+   instead distribute their available height across the specified rows. */
+.autoRows {
+  --step-y: calc(var(--board-row-height) + var(--cell-row-gap));
+}
+
+/* Keep equal gaps in sync when either axis runs out of room. */
+.uniformGaps {
+  --cell-gap: clamp(
+    0px,
+    min(var(--gap-limit-x), var(--gap-limit-y)),
+    var(--board-gap)
+  );
+  --cell-row-gap: var(--cell-gap);
 }
 
 .boardCard {
   --step-x: calc((100% + var(--cell-gap)) / var(--board-columns));
-  --step-y: calc((100% + var(--cell-gap)) / var(--board-rows));
   position: absolute;
   top: calc(var(--step-y) * var(--board-card-position-y));
   left: calc(var(--step-x) * var(--board-card-position-x));
@@ -38,7 +72,26 @@
   display: flex;
   flex-direction: column;
   width: calc(var(--step-x) * var(--board-card-width) - var(--cell-gap));
-  height: calc(var(--step-y) * var(--board-card-height) - var(--cell-gap));
+  height: calc(var(--step-y) * var(--board-card-height) - var(--cell-row-gap));
+}
+
+/* Translate percentages use the card box. Adding the gap back and dividing
+   by the span recovers the grid step even for non-square cards. */
+:where(.boardGrid[data-board-position="transform"]) > .boardCard {
+  top: 0;
+  left: 0;
+  transform: translate(
+    calc(
+      (100% + var(--cell-gap)) /
+      var(--board-card-width) *
+      var(--board-card-position-x)
+    ),
+    calc(
+      (100% + var(--cell-row-gap)) /
+      var(--board-card-height) *
+      var(--board-card-position-y)
+    )
+  );
 }
 
 /* A BoardCard returned by a renderer fills the already positioned frame. */
@@ -68,20 +121,29 @@
 .active {
   z-index: 3;
   user-select: none;
+}
+
+.active:where(.styled) {
   outline: 2px solid var(--board-card-resize-color, #385bf6);
   outline-offset: 2px;
 }
 
 .pointer {
   pointer-events: none;
+}
+
+.pointer:where(.styled) {
   opacity: 0.84;
 }
 
 .title {
   box-sizing: border-box;
+  overflow: hidden;
+}
+
+:where(.styled) > .title {
   min-height: 32px;
   padding: 6px 46px 6px 10px;
-  overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 600;
   white-space: nowrap;
@@ -89,9 +151,12 @@
 
 /* A short row must still leave space for the widget or its embedded grid. */
 .boardGrid :where(.boardCard:not([data-board-group]), .contentCard) > .title {
+  max-height: 60%;
+}
+
+.boardGrid :where(.styled:not([data-board-group])) > .title {
   align-content: center;
   min-height: min(32px, 60%);
-  max-height: 60%;
   padding-block: 0;
 }
 
@@ -104,13 +169,17 @@
   width: 24px;
   height: 24px;
   padding: 0;
-  color: var(--board-card-handle-color, #66758f);
+  color: inherit;
   touch-action: none;
   cursor: grab;
   user-select: none;
   scroll-margin: 40px;
   background: transparent;
   border: none;
+}
+
+.handle:where(.styled) {
+  color: var(--board-card-handle-color, #66758f);
   border-radius: 5px;
 }
 
@@ -132,8 +201,8 @@
 :where(.boardCard:has(> [data-resize="nw"]) > header > .handle:first-child) {
   max-width: 25%;
 }
-.handle:hover,
-.handle:focus-visible {
+.handle:where(.styled):hover,
+.handle:where(.styled):focus-visible {
   color: var(--board-card-resize-color, #385bf6);
   background: #385bf614;
 }
@@ -162,27 +231,30 @@
 .resize {
   width: var(--edge-width);
   height: min(18px, 25%);
+}
+
+.resize:where(.styled) {
   color: var(--board-card-resize-color, #385bf6);
   opacity: 0.35;
 }
 
 /* Show keyboard focus beyond the icon without enlarging its pointer target. */
-.defaultHandle:focus-visible,
-.resize:focus-visible {
+.defaultHandle:where(.styled):focus-visible,
+.resize:where(.styled):focus-visible {
   outline: 2px solid var(--board-card-resize-color, #385bf6);
   outline-offset: 2px;
 }
 
-.resize[aria-pressed="false"]::before {
+.resize[aria-pressed="false"]:where(:not([data-board-custom-resize]))::before {
   box-sizing: border-box;
   width: min(8px, 100%);
   height: min(8px, 100%);
   content: "";
   border: 0 solid currentColor;
 }
-.resize:hover,
-.resize:focus-visible,
-.active > .resize {
+.resize:where(.styled):hover,
+.resize:where(.styled):focus-visible,
+.active > .resize:where(.styled) {
   opacity: 1;
 }
 .resize[data-resize^="n"] {
@@ -232,12 +304,15 @@
 
 .handle[aria-pressed="true"] {
   z-index: 3;
-  color: white;
   cursor: pointer;
+}
+
+.handle:where(.styled)[aria-pressed="true"] {
+  color: white;
   background: #385bf6;
 }
 
-.boardCard[data-board-group] {
+.styled[data-board-group] {
   background: var(--board-group-background, #f3f6fa);
   border-radius: 10px;
   box-shadow: inset 0 0 0 1px var(--board-group-border, #d9e0ed);
@@ -260,6 +335,9 @@
   flex: none;
   height: var(--header-height);
   min-height: 0;
+}
+
+.boardGrid .styled[data-board-group] > .title {
   padding-block: min(6px, 2cqh);
   font-size: min(1em, 18cqh);
   line-height: 1.15;
@@ -292,15 +370,10 @@
   container-type: size;
 }
 
-/* Shrink nested gaps before they consume the space for a 24px control.
-   Expose the used length to pointer hit testing through column-gap. */
+/* Nested groups must fit their controls within both dimensions. */
 .boardCard > .boardGridOuter > .boardGrid {
-  --cell-gap: clamp(
-    0px,
-    min(100cqw / var(--board-columns), 100cqh / var(--board-rows)) -
-    24px,
-    var(--board-gap)
-  );
+  --gap-limit-x: calc(100cqw / var(--board-columns) - 24px);
+  --gap-limit-y: calc(100cqh / var(--board-rows) - 24px);
 }
 .boardCard:has(> .defaultHandle) > .boardGridOuter {
   --header-space: var(--header-height);
@@ -310,17 +383,17 @@
   margin-inline: min(var(--board-group-inset, 18px), 100% / 6);
 }
 
-.boardGrid[data-board-drop] {
+.styled[data-board-drop] {
   --drop-color: var(--board-card-resize-color, #385bf6);
   outline: 2px dashed var(--drop-color);
   outline-offset: 2px;
   border-radius: 10px;
 }
-.boardGrid[data-board-drop="blocked"] {
+.styled[data-board-drop="blocked"] {
   --drop-color: #d34457;
 }
 
-.boardGrid[data-board-drop]::after {
+.styled[data-board-drop]::after {
   position: absolute;
   inset: 0;
   z-index: 4;
@@ -329,4 +402,18 @@
   background: var(--drop-color);
   border-radius: inherit;
   opacity: 0.09;
+}
+
+.styled > [data-board-placeholder] {
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px var(--drop-color);
+}
+
+.styled > [data-board-placeholder]::before {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: var(--drop-color);
+  border-radius: inherit;
+  opacity: 0.16;
 }

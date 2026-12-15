@@ -2,7 +2,12 @@ import { clsx } from 'clsx';
 import { type CSSProperties, type ReactNode, useContext } from 'react';
 import { BoardDragHandle } from './BoardDragHandle.js';
 import { directions } from './constant.js';
-import { DraggableCard, GridCardContext, GridControls } from './context.js';
+import {
+  BoardStyleless,
+  DraggableCard,
+  GridCardContext,
+  GridControls,
+} from './context.js';
 import { HandleButton } from './HandleButton.js';
 import type { CardFrameProps } from './props.js';
 import css from './style.module.css';
@@ -12,6 +17,7 @@ export function CardFrame<T extends object, U extends object>({
   layout,
   local,
   itemLabel,
+  renderResizeHandle,
   groupHeader,
   children,
   className,
@@ -19,6 +25,7 @@ export function CardFrame<T extends object, U extends object>({
   ...props
 }: CardFrameProps<T, U>) {
   const controls = useContext(GridControls);
+  const styleless = useContext(BoardStyleless);
   const parent = useContext(GridCardContext);
   const nested = parent !== null && typeof parent !== 'function';
   const { x = 0, y = 0, w = 1, h = 1 } = layout ?? {};
@@ -57,12 +64,15 @@ export function CardFrame<T extends object, U extends object>({
       {...props}
       className={clsx(
         nested ? css.contentCard : css.boardCard,
+        !styleless && css.styled,
         active && css.active,
         active?.mode === 'pointer' && css.pointer,
         className,
       )}
+      data-board-active={active?.mode}
       data-board-card={nested ? undefined : layout?.i}
       data-board-group={!nested && layout?.children ? layout.i : undefined}
+      data-board-styleless={styleless ? '' : undefined}
       style={
         nested
           ? style
@@ -83,7 +93,9 @@ export function CardFrame<T extends object, U extends object>({
         <GridCardContext.Provider value={{ id: layout?.i, ownsTitle }}>
           {groupHeader ??
             (!inheritedTitle && title != null && typeof title !== 'boolean' && (
-              <div className={css.title}>{title}</div>
+              <div className={css.title} data-board-title="">
+                {title}
+              </div>
             ))}
           {content}
         </GridCardContext.Provider>
@@ -92,10 +104,13 @@ export function CardFrame<T extends object, U extends object>({
         (layout?.resizeHandles ?? directions).map((handle) => (
           <HandleButton
             {...resizable}
+            data-board-custom-resize={renderResizeHandle ? '' : undefined}
             handle={handle}
             key={handle}
             title="Потяните мышью или нажмите для изменения размера стрелками"
-          />
+          >
+            {layout && renderResizeHandle?.(handle, layout)}
+          </HandleButton>
         ))}
     </div>
   );

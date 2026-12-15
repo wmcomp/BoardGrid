@@ -51,6 +51,27 @@ test('a bounded group can use the row vacated by the incoming card', () => {
   expect(transferItem(adjacent, 'a', { ...options, cols: 2 })).toBe(adjacent);
 });
 
+test('growing a group rounds up to the first step that fits and respects limits', () => {
+  const child = { h: 1, i: 'b', w: 1, x: 0, y: 0 };
+  const owner = { children: [child], i: 'g' };
+  const items = createLayout([owner, { i: 'a' }]);
+  const options = { autoPlace: true, snapStep: 3, to: ['g'] };
+  const moved = transferItem(items, 'a', options);
+  expect(moved[0]).toMatchObject({ children: [child, { i: 'a', y: 1 }], h: 4 });
+  expect(transferItem(items, 'a', { ...options, rows: 3 })).toBe(items);
+  expect(
+    transferItem(items, 'a', { ...options, constrainSize: () => null }),
+  ).toBe(items);
+
+  const taller = createLayout([
+    { ...owner, snapStep: { y: 2 } },
+    { h: 4, i: 'a' },
+  ]);
+  expect(transferItem(taller, 'a', options)[0].h).toBe(5);
+  const limited = createLayout([{ ...owner, maxH: 3 }, { i: 'a' }]);
+  expect(transferItem(limited, 'a', options)).toBe(limited);
+});
+
 test('a bounded neighbor can also move into the vacated row', () => {
   const items = createLayout(
     [

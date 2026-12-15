@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react';
-import { exampleParam, presets } from './constant';
+import {
+  exampleParam,
+  featuresParam,
+  presets,
+  returnPresetParam,
+} from './constant';
 
 function currentPreset() {
-  const param = new URLSearchParams(window.location.search).get(exampleParam);
+  const params = new URLSearchParams(window.location.search);
+  const example = params.get(exampleParam);
+  const param =
+    example === featuresParam ? params.get(returnPresetParam) : example;
   return presets.find((preset) => preset.param === param) ?? presets[0];
 }
 
@@ -27,6 +35,7 @@ export function usePreset() {
 
   return {
     initial: preset.initial,
+    param: preset.param,
     presets,
     selectPreset,
     storageKey: preset.storageKey,

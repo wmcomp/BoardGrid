@@ -3,6 +3,8 @@ import {
   BoardDragHandle,
   BoardGrid,
   type LayoutItem,
+  ResponsiveBoardGrid,
+  type ResponsiveLayouts,
 } from 'board-grid';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -31,6 +33,71 @@ function BrowserBoard() {
   }));
   const [sourceChanges, setSourceChanges] = useState<LayoutItem[][]>([]);
   const [targetChanges, setTargetChanges] = useState<LayoutItem[][]>([]);
+  const [variants, setVariants] = useState<ResponsiveLayouts>({ wide: [card] });
+  if (scenario === 'adaptive') {
+    return (
+      <main style={{ width: 640 }}>
+        <ResponsiveBoardGrid
+          breakpoints={{ narrow: 0, wide: 600 }}
+          cols={{ narrow: 2, wide: 4 }}
+          layouts={variants}
+          onChange={setVariants}
+          rowHeight={110}
+        />
+      </main>
+    );
+  }
+  if (scenario === 'catalog') {
+    return (
+      <main
+        data-received={sourceChanges.length}
+        data-x={card.x}
+        data-y={card.y}
+      >
+        <button
+          data-catalog=""
+          draggable
+          onDragStart={(event) =>
+            event.dataTransfer.setData('text/plain', 'orders')
+          }
+          style={{ touchAction: 'none' }}
+          type="button"
+        >
+          Orders
+        </button>
+        <section
+          style={{
+            transform: 'scale(0.5)',
+            transformOrigin: 'top left',
+            width: 440,
+          }}
+        >
+          <BoardGrid
+            cols={4}
+            dropConfig={{
+              item: ({ event, source, dataTransfer }) => ({
+                i: source
+                  ? 'touch'
+                  : event.type === 'drop'
+                    ? dataTransfer?.getData('text/plain') || 'missing'
+                    : 'preview',
+              }),
+              touchSource: '[data-catalog]',
+            }}
+            gap={[40, 20]}
+            layouts={sourceChanges.at(-1) ?? [card]}
+            onChange={(next) => {
+              setCard(next[0]);
+              setSourceChanges((all) => [...all, next]);
+            }}
+            rowHeight={80}
+            rows={4}
+            transformScale={0.5}
+          />
+        </section>
+      </main>
+    );
+  }
   if (scenario === 'stack' || scenario === 'compact-drop') {
     const stack = scenario === 'stack';
     const initial = stack
@@ -174,6 +241,20 @@ function BrowserBoard() {
             Enable
           </button>
         )}
+      </main>
+    );
+  }
+  if (scenario === 'styleless') {
+    return (
+      <main style={{ color: 'rgb(35, 45, 55)', width: 480 }}>
+        <BoardGrid
+          cols={2}
+          gap={[10, 20]}
+          layouts={[group]}
+          onChange={([next]) => setGroup(next)}
+          rowHeight={140}
+          styleless
+        />
       </main>
     );
   }

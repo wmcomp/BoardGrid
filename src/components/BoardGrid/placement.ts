@@ -1,0 +1,148 @@
+import { locked } from './packing.js';
+import { overlaps } from './policy.js';
+import type { LayoutInput, LayoutItem } from './types.js';
+
+type Box = Pick<LayoutItem, 'x' | 'y' | 'w' | 'h'>;
+
+function byBottom(a: Box, b: Box) {
+  return a.y + a.h - (b.y + b.h);
+}
+
+// Obstacles ending at or above the search row can never block this card.
+function firstBelow(placed: Box[], y: number) {
+  let low = 0;
+  let high = placed.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    if (placed[mid].y + placed[mid].h <= y) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
+function reserve(placed: Box[], item: Box) {
+  const last = placed[placed.length - 1];
+  if (!last || last.y + last.h <= item.y + item.h) placed.push(item);
+  else placed.splice(firstBelow(placed, item.y + item.h), 0, item);
+}
+
+// Jump to obstacle edges, using the list ordered by bottom edge.
+function placeFirstFree<T extends object>(
+  item: LayoutItem<T>,
+  placed: Box[],
+  rows: number,
+  lastX = item.x,
+  previous?: Box,
+) {
+  // Previously rejected positions stay occupied. Resume after the last
+  // matching card, but check the entire width again on the next row.
+  let y = previous?.y ?? item.y;
+  let startX = previous ? previous.x + previous.w : item.x;
+  let rowStart = firstBelow(placed, y);
+  while (y + item.h <= rows) {
+    let nextY = startX === item.x ? Infinity : y + 1;
+    let columnStart = rowStart;
+    for (let x = startX; x <= lastX; ) {
+      const box = { h: item.h, w: item.w, x, y };
+      // Only skip obstacles to the left until the next row starts.
+      while (
+        columnStart < placed.length &&
+        placed[columnStart].x + placed[columnStart].w <= x
+      )
+        columnStart++;
+      let index = columnStart;
+      while (index < placed.length && !overlaps(box, placed[index])) index++;
+      const hit = placed[index];
+      if (!hit) return x === item.x && y === item.y ? item : { ...item, x, y };
+      x = hit.x + hit.w;
+      nextY = Math.min(nextY, hit.y + hit.h);
+    }
+    if (!Number.isFinite(nextY)) break;
+    y = nextY;
+    startX = item.x;
+    while (
+      rowStart < placed.length &&
+      placed[rowStart].y + placed[rowStart].h <= y
+    )
+      rowStart++;
+  }
+  return null;
+}
+
+export function fillGaps<T extends object>(
+  layout: LayoutItem<T>[],
+  items: readonly LayoutInput<T>[],
+  placed: LayoutItem<T>[],
+  cols: number,
+  rows: number,
+) {
+  if (placed.length === layout.length) return;
+  placed.sort(byBottom);
+  // One cursor per distinct search, independent of the number of grid cells.
+  const cursors = new Map<string, Box>();
+  for (const [index, card] of layout.entries()) {
+    const { x, y } = items[index];
+    if (x != null && y != null) continue;
+    const key = `${card.w},${card.h},${x ?? '*'},${card.y}`;
+    const free = placeFirstFree(
+      card,
+      placed,
+      rows,
+      x ?? cols - card.w,
+      cursors.get(key),
+    );
+    if (!free) throw new RangeError(`No room for layout item: ${card.i}`);
+    reserve(placed, free);
+    cursors.set(key, free);
+    layout[index] = free;
+  }
+}
+
+/** Resolve a cascade top to bottom. Only the target, locks and displaced
+ * cards can obstruct later cards. An unchanged earlier card in the same
+ * columns already ends above their original row. */
+export function pushDown<T extends object>(
+  others: LayoutItem<T>[],
+  target: LayoutItem<T>,
+  maxRows: number,
+  boundedRows: number,
+) {
+  const moved = new Map([[target.i, target]]);
+  const placed = [target, ...others.filter(locked)].sort(byBottom);
+  const cursors = new Map<string, number>();
+  const pending: Box[] = [];
+  let row: number | undefined;
+  let left = target.x;
+  let right = target.x + target.w;
+  let bottom = target.y + target.h;
+  others.sort((a, b) => a.y - b.y || a.x - b.x);
+  for (const item of others) {
+    if (item.y >= bottom) break;
+    if (locked(item) || item.x >= right || item.x + item.w <= left) continue;
+    // Cards starting in the same row have disjoint columns. Reserve their
+    // new positions in a batch once the next original row is reached.
+    if (item.y !== row) {
+      for (const card of pending) reserve(placed, card);
+      pending.length = 0;
+      row = item.y;
+    }
+    // In a long chain of equal cards all positions before the previous
+    // placement have already been ruled out, even across a fixed obstacle.
+    const key = `${item.x},${item.w},${item.h}`;
+    const start = cursors.get(key) ?? item.y;
+    const free = placeFirstFree(
+      start > item.y ? { ...item, y: start } : item,
+      placed,
+      item.isBounded ? boundedRows : maxRows,
+    );
+    if (!free) return null;
+    if (free === item) continue;
+    pending.push(free);
+    moved.set(item.i, free);
+    cursors.set(key, free.y + free.h);
+    left = Math.min(left, free.x);
+    right = Math.max(right, free.x + free.w);
+    bottom = Math.max(bottom, free.y + free.h);
+  }
+  return moved;
+}

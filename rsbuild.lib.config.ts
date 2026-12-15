@@ -11,13 +11,18 @@ export default defineConfig({
     ],
     distPath: { css: '.', js: '.', root: 'lib' },
     externals: [/^react(?:-dom)?(?:\/|$)/, 'clsx'],
-    filename: { css: 'style.css', js: 'index.js' },
+    filename: { css: 'style.css', js: '[name].js' },
     filenameHash: false,
     module: true,
   },
   plugins: [pluginReact()],
   server: { publicDir: false },
-  source: { entry: { index: './src/components/BoardGrid/index.ts' } },
+  source: {
+    entry: {
+      core: './src/components/BoardGrid/core.ts',
+      index: './src/components/index.ts',
+    },
+  },
   splitChunks: false,
   tools: {
     htmlPlugin: false,

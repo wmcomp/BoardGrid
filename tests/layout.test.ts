@@ -369,6 +369,43 @@ describe('updateLayout', () => {
     expect(updateLayout(items, 'a', 0, 2, { cols: 1 })).toBe(items);
   });
 
+  test('a cascade follows wider cards into neighboring columns without filling smaller gaps', () => {
+    const items = createLayout([
+      { i: 'a', x: 0, y: 0 },
+      { i: 'wide', w: 2, x: 0, y: 1 },
+      { i: 'gap', x: 1, y: 2 },
+      { i: 'side', w: 2, x: 1, y: 4 },
+      { i: 'lock', static: true, x: 2, y: 5 },
+      { i: 'last', x: 2, y: 6 },
+      { i: 'other', x: 3, y: 4 },
+    ]);
+    const next = updateLayout(items, 'a', 0, 3, {}, 's');
+    expect(next.map(({ y }) => y)).toEqual([0, 4, 2, 6, 5, 7, 4]);
+    for (const index of [2, 4, 6]) expect(next[index]).toBe(items[index]);
+    expect(updateLayout(items, 'a', 0, 3, { rows: 7 }, 's')).toBe(items);
+  });
+
+  test('long cascades skip occupied runs and preserve a disjoint column', () => {
+    const count = 8000;
+    const items = createLayout(
+      Array.from({ length: count }, (_, index) => ({ i: String(index) })),
+      { cols: 2 },
+    );
+    const grown = updateLayout(items, '0', 0, count, { cols: 2 }, 's');
+    expect(grown[0].h).toBe(count + 1);
+    expect(
+      grown
+        .slice(1)
+        .every((item, i) =>
+          item.x ? item === items[i + 1] : item.y === items[i + 1].y + count,
+        ),
+    ).toBe(true);
+    const moved = updateLayout(items, '0', 0, count / 2, { cols: 2 });
+    expect(moved[0].y).toBe(count / 2);
+    expect(moved[count - 2].y).toBe(count / 2 - 2);
+    expect(moved[count - 1]).toBe(items[count - 1]);
+  });
+
   test('respects locks and disabled handles, using the original array on no-op', () => {
     const items = createLayout([
       { i: 'fixed', static: true },

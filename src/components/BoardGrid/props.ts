@@ -1,25 +1,56 @@
-import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
-import type { GridOptions } from './layout.js';
+import type {
+  ComponentProps,
+  CSSProperties,
+  PropsWithChildren,
+  ReactNode,
+  Ref,
+} from 'react';
+import type {
+  BoardDropEvent,
+  BoardEvents,
+  BoardInteractionEvent,
+  DropConfig,
+} from './events.js';
+import type { GridOptions, LayoutPolicy } from './layout.js';
 import type { LayoutInput, LayoutItem, ResizeHandle } from './types.js';
+
+export type PositionStrategy<T extends object = PropsWithChildren> =
+  'absolute' | 'transform' | ((item: LayoutItem<T>) => CSSProperties);
 
 export type Presentation<T extends object> = PropsWithChildren<{
   customHandle?: boolean;
   /** Accessible item name for move and resize buttons. Blank names fall back to the ID. */
   getItemLabel?: (item: LayoutItem<T>) => string;
+  /** Localize keyboard feedback, including blocked steps and cancellation. */
+  getKeyboardAnnouncement?: (
+    event: BoardInteractionEvent<T>,
+    phase: 'start' | 'update' | 'unchanged' | 'stop',
+  ) => string;
   group?: string;
+  positionStrategy?: PositionStrategy<T>;
+  renderResizeHandle?: (handle: ResizeHandle, item: LayoutItem<T>) => ReactNode;
   renderGroupHeader?: (item: LayoutItem<T>) => ReactNode;
   renderItem?: (item: LayoutItem<T>) => ReactNode;
   rowHeight?: number;
+  styleless?: boolean;
 }>;
 
 export type BoardGridProps<T extends object = PropsWithChildren> =
   Presentation<T> &
+    BoardEvents<T> &
     GridOptions & {
       autoPlaceOnDrop?: boolean;
       /** Validate the receiving board before showing or committing a transfer. */
       canDrop?: (next: LayoutItem<T>[]) => boolean;
       className?: string;
-      gap?: number;
+      containerRef?: Ref<HTMLDivElement>;
+      dropConfig?: DropConfig<T>;
+      gap?: number | readonly [number, number];
+      onDrop?: (event: BoardDropEvent<T>) => void;
+      /** Scale applied by an ancestor's CSS transform. */
+      transformScale?: number;
+      /** Changing the key cancels an active edit while retaining widget state. */
+      layoutKey?: string;
       layouts?: readonly LayoutInput<T>[];
       onChange?: (layouts: LayoutItem<T>[]) => void;
       readOnly?: boolean;
@@ -34,7 +65,9 @@ type CardProps<T extends object> = FrameProps & { layout?: LayoutItem<T> };
 
 export type BoardCardProps<T extends object = PropsWithChildren> =
   CardProps<T> & {
+    gridOptions?: LayoutPolicy;
     onChangeLayout?: (layout: LayoutItem<T>) => void;
+    styleless?: boolean;
     verticalCompact?: boolean;
   };
 
@@ -43,6 +76,7 @@ export type CardFrameProps<
   U extends object,
 > = CardProps<T> & {
   itemLabel?: string;
+  renderResizeHandle?: Presentation<T>['renderResizeHandle'];
   local?: LayoutItem<U>;
 };
 

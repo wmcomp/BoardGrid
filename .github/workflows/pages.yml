@@ -1,21 +1,21 @@
-name: Deploy demo to GitHub Pages
+name: Verify BoardGrid and deploy demo
 
 on:
+  pull_request:
   push:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  deploy:
-    if: github.ref == 'refs/heads/main'
+  verify:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pages: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,7 +25,43 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run build
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run test:package
+      - name: Build both entries and run browser tests
+        run: |
+          if ! CHROME_PATH=$(
+            command -v google-chrome || command -v google-chrome-stable ||
+            command -v chromium || command -v chromium-browser
+          ); then
+            echo "::error::Chrome or Chromium is required for the browser tests"
+            exit 1
+          fi
+          export CHROME_PATH
+          npm run test:browser
+      - uses: actions/upload-artifact@v7
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: board-grid-demo
+          path: dist/
+          if-no-files-found: error
+
+  deploy:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: board-grid-demo
+          path: dist/
       - name: Publish dist to gh-pages
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4.1.0
         with:

@@ -1,7 +1,8 @@
 {
 	"compilerOptions": {
 		"paths": {
-			"board-grid": ["../src/components/BoardGrid/index.ts"]
+			"board-grid": ["../src/components/index.ts"],
+			"board-grid/core": ["../src/components/BoardGrid/core.ts"]
 		},
 		"types": ["@testing-library/jest-dom", "node"]
 	},

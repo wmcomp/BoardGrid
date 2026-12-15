@@ -232,6 +232,10 @@ td:last-child {
 .categories li > div > div {
   background: #5374fa;
 }
+footer a {
+  color: var(--blue);
+  text-underline-offset: 3px;
+}
 footer {
   padding: 24px 0;
   font-size: 12px;

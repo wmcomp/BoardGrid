@@ -16,3 +16,6 @@ export const presets = [
     storageKey: `${storageKey}.groups`,
   },
 ] as const;
+
+export const featuresParam = 'features';
+export const returnPresetParam = 'returnPreset';

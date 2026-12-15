@@ -7,8 +7,8 @@
 		"noEmit": false,
 		"noEmitOnError": true,
 		"outDir": "lib",
-		"rootDir": "src/components/BoardGrid"
+		"rootDir": "src/components"
 	},
 	"extends": "./tsconfig.json",
-	"include": ["src/components/BoardGrid/index.ts", "src/env.d.ts"]
+	"include": ["src/components/index.ts", "src/env.d.ts"]
 }
