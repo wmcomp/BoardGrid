@@ -26,7 +26,7 @@ export function DashboardToolbar() {
         )}
       </div>
       <div className="actions">
-        <label className="btn period">
+        <label className="btn select-control period">
           <Icon name="calendar" size={17} />
           <select
             aria-label="Период"

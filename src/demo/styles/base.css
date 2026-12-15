@@ -38,7 +38,7 @@ button:disabled {
 }
 button:focus-visible,
 input:focus-visible,
-.period:focus-within {
+.select-control:focus-within {
   outline: 2px solid var(--blue);
   outline-offset: 2px;
 }

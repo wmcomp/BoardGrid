@@ -110,7 +110,8 @@ export function compactLayout(items: Card[]): Card[] {
 
 // Both projections retain the input order. Store compact geometry next to each desktop card.
 function combine(desktop: Card[], compact: Card[]): Card[] {
-  return desktop.map((item, index) => {
+  // The resize restriction belongs to the grid, never to a saved card.
+  return desktop.map(({ isResizable: _, ...item }, index) => {
     const small = compact[index];
     if (item.children && small.children) {
       return {
@@ -126,6 +127,25 @@ function combine(desktop: Card[], compact: Card[]): Card[] {
         }
       : item;
   });
+}
+
+export function withoutResizing(items: Card[]): Card[] {
+  return items.map((item) => ({
+    ...item,
+    children: item.children && withoutResizing(item.children),
+    isResizable: false,
+  }));
+}
+
+// Keep menu actions, pinning and history in sync with the visible positions.
+export function collapseRows(items: Card[]): Card[] {
+  return combine(
+    createLayout<Widget>(items, { cols: desktopCols, verticalCompact: true }),
+    createLayout<Widget>(compactLayout(items), {
+      cols: compactCols,
+      verticalCompact: true,
+    }),
+  );
 }
 
 export function saveCompact(items: Card[], compact: Card[]): Card[] {

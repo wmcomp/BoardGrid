@@ -1,25 +1,18 @@
 import { example, groupedExample, storageKey } from '../model/dashboard';
 
 export const exampleParam = 'example';
-export const groupsParam = 'groups';
 
-export const routes = {
-  dashboard: {
-    alternate: {
-      href: `?${exampleParam}=${groupsParam}`,
-      icon: 'folder',
-      label: 'Открыть пример с группами',
-    },
+export const presets = [
+  {
     initial: example,
+    label: 'Стандартный',
+    param: null,
     storageKey,
   },
-  groups: {
-    alternate: {
-      href: './',
-      icon: 'board',
-      label: 'Вернуться к дашборду',
-    },
+  {
     initial: groupedExample,
+    label: 'С группами',
+    param: 'groups',
     storageKey: `${storageKey}.groups`,
   },
-} as const;
+] as const;

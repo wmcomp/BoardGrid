@@ -4,6 +4,7 @@ import { updateLayout } from '../src/components/BoardGrid';
 import {
   compactLayout,
   example,
+  groupedExample,
   readDashboard,
   saveCompact,
   storageKey,
@@ -141,7 +142,11 @@ for (const route of ['/', '/?example=groups']) {
   test(`restoring the current example preserves undo and redo on ${route}`, () => {
     window.history.replaceState(null, '', route);
     // A restored example also has fresh item objects and explicit static flags.
-    render(<DemoRouter />).unmount();
+    const groups = route.includes('groups');
+    localStorage.setItem(
+      groups ? `${storageKey}.groups` : storageKey,
+      JSON.stringify(groups ? groupedExample : example),
+    );
     render(<DemoRouter />);
     const period = screen.getByLabelText('Период');
     for (const value of ['7', '30', '90']) {
@@ -224,31 +229,132 @@ test('keeps redo and skips storage writes when saving an unchanged name', () => 
 });
 
 test('routes the two examples to independent saved dashboards and histories', () => {
-  const page = render(<DemoRouter />);
+  window.history.replaceState(null, '', '/BoardGrid/?view=sales#demo');
+  render(<DemoRouter />);
+  const preset = () => screen.getByRole('combobox', { name: 'Пресет' });
+  expect(preset()).toHaveDisplayValue('Стандартный');
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  click('Настройки дашборда');
-  expect(
-    screen.getByRole('link', { name: 'Открыть пример с группами' }),
-  ).toHaveAttribute('href', '?example=groups');
-
-  window.history.replaceState(null, '', '/?example=groups');
-  page.rerender(<DemoRouter />);
+  fireEvent.change(preset(), { target: { value: `${storageKey}.groups` } });
+  expect(window.location.href).toContain(
+    '/BoardGrid/?view=sales&example=groups#demo',
+  );
+  expect(preset()).toHaveDisplayValue('С группами');
+  expect(preset()).toHaveFocus();
   expect(screen.getByRole('heading', { name: 'Финансы' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
   expect(screen.getByLabelText('Период')).toHaveValue('30');
   fireEvent.change(screen.getByLabelText('Период'), {
     target: { value: '90' },
   });
-  click('Настройки дашборда');
-  expect(
-    screen.getByRole('link', { name: 'Вернуться к дашборду' }),
-  ).toHaveAttribute('href', './');
-
-  window.history.replaceState(null, '', '/?example=unknown');
-  page.rerender(<DemoRouter />);
+  fireEvent.change(preset(), { target: { value: storageKey } });
+  expect(window.location.href).toContain('/BoardGrid/?view=sales#demo');
   expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
   expect(screen.getByLabelText('Период')).toHaveValue('7');
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
   expect(readDashboard(`${storageKey}.groups`).dashboard.days).toBe(90);
+  click('Просмотр');
+  fireEvent.change(preset(), { target: { value: `${storageKey}.groups` } });
+  expect(screen.getByRole('button', { name: 'Редактировать' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Настройки сетки' })).toBeNull();
+});
+
+test('falls back to the standard preset for unknown example URLs', () => {
+  window.history.replaceState(null, '', '/?example=unknown');
+  render(<DemoRouter />);
+  expect(screen.getByLabelText('Пресет')).toHaveDisplayValue('Стандартный');
+  expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
+});
+
+test('older saves use the original grid defaults and settings follow the preset', () => {
+  const { title, days, items } = example;
+  localStorage.setItem(storageKey, JSON.stringify({ days, items, title }));
+  render(<DemoRouter />);
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('Настройки сетки');
+  const auto = () => screen.getByLabelText('Авторазмещение при переносе');
+  expect(auto()).toBeChecked();
+  expect(screen.getByLabelText('Изменение размера')).toBeChecked();
+  expect(screen.getByLabelText('Вертикальное схлопывание')).not.toBeChecked();
+  fireEvent.click(auto());
+  click('Применить');
+  expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
+  fireEvent.change(screen.getByLabelText('Пресет'), {
+    target: { value: `${storageKey}.groups` },
+  });
+  click('Настройки сетки');
+  expect(auto()).toBeChecked();
+  click('Применить');
+  expect(localStorage.getItem(`${storageKey}.groups`)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Пресет'), {
+    target: { value: storageKey },
+  });
+  click('Настройки дашборда');
+  click('Восстановить пример');
+  expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(true);
+  click('Отменить');
+  expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
+});
+
+test('deleting saves resets history and leaves other presets intact unless selected', () => {
+  const other = `${storageKey}.groups`;
+  localStorage.setItem(other, JSON.stringify(groupedExample));
+  localStorage.setItem('unrelated', 'keep');
+  try {
+    const page = render(<DemoRouter />);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Период'), {
+      target: { value: '7' },
+    });
+    click('Настройки сетки');
+    click('Удалить сохранения');
+    click('Отмена');
+    expect(readDashboard().dashboard.days).toBe(7);
+    click('Удалить сохранения');
+    click('Удалить');
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(localStorage.getItem(other)).toBe(JSON.stringify(groupedExample));
+    expect(screen.getByLabelText('Период')).toHaveValue('30');
+    expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Повторить' })).toBeDisabled();
+    page.unmount();
+    render(<DemoRouter />);
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    fireEvent.change(screen.getByLabelText('Период'), {
+      target: { value: '90' },
+    });
+    expect(readDashboard().dashboard.days).toBe(90);
+    click('Настройки сетки');
+    click('Удалить сохранения');
+    fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
+    click('Удалить');
+    expect(localStorage.getItem(other)).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(localStorage.getItem('unrelated')).toBe('keep');
+  } finally {
+    localStorage.removeItem('unrelated');
+  }
+});
+
+test('a failed deletion preserves the board and allows retry', () => {
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  const storage = Object.getPrototypeOf(localStorage) as Storage;
+  const remove = rs.spyOn(storage, 'removeItem').mockImplementationOnce(() => {
+    throw new Error('Storage unavailable');
+  });
+  try {
+    click('Настройки сетки');
+    click('Удалить сохранения');
+    click('Удалить');
+    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось удалить');
+    expect(readDashboard().dashboard.days).toBe(7);
+    expect(screen.getByLabelText('Период')).toHaveValue('7');
+    click('Удалить');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+  } finally {
+    remove.mockRestore();
+  }
 });
 
 test('a flat metric reports no change and has no directional arrow', () => {
@@ -365,6 +471,7 @@ test('keeps unreadable dashboards intact across edits and a cancelled reset', ()
   for (const stored of [
     '',
     '{',
+    JSON.stringify({ ...example, grid: { ...example.grid, resizable: 'yes' } }),
     JSON.stringify({
       ...example,
       items: [{ ...example.items[0], payload: { kind: 'unknown', name: 'X' } }],

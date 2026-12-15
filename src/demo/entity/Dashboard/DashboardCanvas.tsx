@@ -7,7 +7,7 @@ import { useDashboard } from './context';
 
 export function DashboardCanvas() {
   const {
-    current: { days },
+    current: { days, grid },
     editing,
     cols,
     gap,
@@ -36,7 +36,7 @@ export function DashboardCanvas() {
   }
   return (
     <BoardGrid
-      autoPlaceOnDrop
+      autoPlaceOnDrop={grid.autoPlaceOnDrop}
       canDrop={canDrop}
       className={editing ? 'canvas editing' : 'canvas'}
       cols={cols}
@@ -62,6 +62,7 @@ export function DashboardCanvas() {
         />
       )}
       rowHeight={rowHeight}
+      verticalCompact={grid.verticalCompact}
     />
   );
 }

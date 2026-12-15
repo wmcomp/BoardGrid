@@ -28,7 +28,14 @@ function sameCards(a: Card[], b: Card[]): boolean {
 // Restored examples can have explicit compact positions and default flags.
 // Compare both rendered layouts only when the user requests a reset.
 export function sameDashboard(a: Dashboard, b: Dashboard) {
-  if (a.days !== b.days || a.title !== b.title) return false;
+  if (
+    a.days !== b.days ||
+    a.title !== b.title ||
+    a.grid.verticalCompact !== b.grid.verticalCompact ||
+    a.grid.autoPlaceOnDrop !== b.grid.autoPlaceOnDrop ||
+    a.grid.resizable !== b.grid.resizable
+  )
+    return false;
   if (a.items === b.items) return true;
   return (
     sameCards(a.items, b.items) &&
@@ -38,7 +45,7 @@ export function sameDashboard(a: Dashboard, b: Dashboard) {
 
 export function history(
   state: History,
-  action: Dashboard | 'undo' | 'redo',
+  action: Dashboard | 'undo' | 'redo' | { reset: Dashboard },
 ): History {
   const { current, past, future } = state;
   if (action === 'undo') {
@@ -57,6 +64,7 @@ export function history(
       past: [...past, current],
     };
   }
+  if ('reset' in action) return { current: action.reset, future: [], past: [] };
   if (current === action) return state;
   return {
     current: action,

@@ -45,7 +45,13 @@ export function Dialog({
   }, [fallbackFocus]);
 
   return (
-    <dialog aria-label={title} onCancel={close} ref={dialog}>
+    <dialog
+      aria-label={title}
+      onCancel={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+      ref={dialog}
+    >
       <header className="panel-title">
         <h2>{title}</h2>
         <button

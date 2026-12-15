@@ -8,7 +8,7 @@ export function DashboardSettings() {
     closeDialog,
     commit,
     current,
-    config: { initial, alternate },
+    config: { initial },
   } = useDashboard();
   return (
     <>
@@ -18,10 +18,6 @@ export function DashboardSettings() {
         onUnchanged={closeDialog}
       />
       <div className="settings">
-        <a href={alternate.href}>
-          <Icon name={alternate.icon} />
-          {alternate.label}
-        </a>
         <button
           onClick={() => {
             if (sameDashboard(current, initial)) closeDialog();

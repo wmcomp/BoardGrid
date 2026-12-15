@@ -5,6 +5,7 @@
 }
 .topbar .shell,
 .brand,
+.grid-tools,
 .tools,
 .history,
 .save-state,
@@ -18,18 +19,17 @@
 .panel-title,
 dialog form,
 .settings button,
-.settings a,
 .catalog button {
   display: flex;
   align-items: center;
 }
-.topbar .shell,
 .toolbar,
 .metric-footer,
 .panel-title {
   justify-content: space-between;
 }
 .topbar .shell {
+  gap: 22px;
   height: 72px;
 }
 .brand {
@@ -38,8 +38,12 @@ dialog form,
   font-weight: 740;
   letter-spacing: -0.055em;
 }
+.grid-tools {
+  gap: 10px;
+}
 .tools {
   gap: 18px;
+  margin-left: auto;
 }
 .save-state {
   gap: 7px;
@@ -88,8 +92,7 @@ dialog form,
   color: #8c98ac;
 }
 .icon-button:enabled:hover,
-.settings button:hover,
-.settings a:hover {
+.settings button:hover {
   color: var(--blue);
   background: #edf1ff;
 }
@@ -139,12 +142,12 @@ h1 {
 .actions {
   gap: 12px;
 }
-.period {
+.select-control {
   position: relative;
   gap: 10px;
   font-weight: 500;
 }
-.period select {
+.select-control select {
   height: 100%;
   padding: 0 36px 0 40px;
   margin: 0 -14px;
@@ -154,12 +157,12 @@ h1 {
   background: transparent;
   border: none;
 }
-.period svg {
+.select-control svg {
   position: absolute;
   left: 14px;
   pointer-events: none;
 }
-.period svg:last-child {
+.select-control svg:last-child {
   right: 13px;
   left: auto;
 }

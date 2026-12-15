@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Icon } from '../../components/Icon';
 import { useDashboard } from './context';
 import { DashboardStorageNotice } from './DashboardStorageNotice';
+import { PresetSelect } from './PresetSelect';
 
 export function DashboardHeader() {
   const {
@@ -9,12 +10,14 @@ export function DashboardHeader() {
     canRedo,
     undo,
     redo,
+    hasSave,
     needsReset,
     saveFailed,
     editing,
+    openDialog,
     toggleEditing,
   } = useDashboard();
-  const saved = !needsReset && !saveFailed;
+  const storageError = needsReset || saveFailed;
   const modeButton = useRef<HTMLButtonElement>(null);
   return (
     <header className="topbar">
@@ -28,14 +31,28 @@ export function DashboardHeader() {
           </svg>
           BoardGrid
         </div>
+        <div className="grid-tools">
+          <PresetSelect />
+          {editing && (
+            <button
+              aria-haspopup="dialog"
+              className="btn"
+              onClick={() => openDialog('grid')}
+              type="button"
+            >
+              <Icon name="sliders" />
+              Настройки сетки
+            </button>
+          )}
+        </div>
         <div className="tools">
-          {saved && (
+          {!storageError && (
             <output
               className="save-state"
               title="Настройки сохраняются в этом браузере"
             >
               <Icon name="saved" size={19} />
-              Сохранено локально
+              {hasSave ? 'Сохранено локально' : 'Автосохранение включено'}
             </output>
           )}
           {editing && (
@@ -73,7 +90,7 @@ export function DashboardHeader() {
           </button>
         </div>
       </div>
-      {!saved && (
+      {storageError && (
         <DashboardStorageNotice fallbackFocus={() => modeButton.current} />
       )}
     </header>

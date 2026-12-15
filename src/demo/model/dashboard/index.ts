@@ -18,6 +18,12 @@ export {
 } from './constant';
 export { example, groupedExample } from './examples/constant';
 export { history, sameDashboard } from './history';
-export { compactLayout, saveCompact, saveDesktop } from './layout';
-export { readDashboard, writeDashboard } from './storage';
+export {
+  collapseRows,
+  compactLayout,
+  saveCompact,
+  saveDesktop,
+  withoutResizing,
+} from './layout';
+export { readDashboard, removeDashboards, writeDashboard } from './storage';
 export type { Card, Dashboard, History, Kind, Period, Widget } from './types';

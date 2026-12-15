@@ -131,7 +131,7 @@ test('duplicating a resized widget keeps both sizes and allocates independent po
   expect(screen.getAllByRole('article')).toHaveLength(example.items.length);
 });
 
-test('ungrouping on mobile keeps both pinned offsets through undo, redo and reload', () => {
+function writeOffsetGroup(pinned = false) {
   const children = createLayout<Widget>([
     {
       ...widget('orders', 'orders'),
@@ -140,7 +140,7 @@ test('ungrouping on mobile keeps both pinned offsets through undo, redo and relo
         kind: 'orders',
         name: 'Заказы',
       },
-      static: true,
+      static: pinned,
       x: 3,
       y: 1,
     },
@@ -154,6 +154,67 @@ test('ungrouping on mobile keeps both pinned offsets through undo, redo and relo
   };
   const items = createLayout<Widget>([section]);
   writeDashboard({ ...example, items });
+}
+
+function toggleGridOption(name: string) {
+  click('Настройки сетки');
+  fireEvent.click(screen.getByRole('checkbox', { name }));
+  click('Применить');
+}
+
+test('vertical compaction closes gaps above and inside groups on both layouts in one undo step', () => {
+  writeOffsetGroup();
+  const page = render(<DemoRouter />);
+  function checkPositions(packed: boolean) {
+    const items = readDashboard().dashboard.items;
+    expect(items).toMatchObject([
+      { children: [{ x: 3, y: packed ? 0 : 1 }], x: 6, y: packed ? 0 : 8 },
+    ]);
+    expect(compactLayout(items)).toMatchObject([
+      { children: [{ x: 1, y: packed ? 0 : 2 }], x: 0, y: packed ? 0 : 4 },
+    ]);
+    expect(document.querySelector('[data-board-card="orders"]')).toHaveStyle({
+      '--board-card-position-y': packed ? '0' : '2',
+    });
+  }
+  checkPositions(false);
+  toggleGridOption('Вертикальное схлопывание');
+  checkPositions(true);
+  click('Отменить');
+  checkPositions(false);
+  click('Повторить');
+  page.unmount();
+  render(<DemoRouter />);
+  checkPositions(true);
+  click('Настройки сетки');
+  expect(screen.getByLabelText('Вертикальное схлопывание')).toBeChecked();
+});
+
+test('resizing can be re-enabled for a group and its child after a compact move', () => {
+  writeOffsetGroup();
+  const page = render(<DemoRouter />);
+  const handles = () =>
+    screen.queryAllByRole('button', { name: /^Изменить размер/ });
+  expect(handles()).toHaveLength(2);
+  toggleGridOption('Изменение размера');
+  expect(handles()).toHaveLength(0);
+  page.unmount();
+  render(<DemoRouter />);
+  expect(handles()).toHaveLength(0);
+  const move = screen.getByRole('button', { name: 'Переместить «Заказы»' });
+  fireEvent.click(move);
+  fireEvent.keyDown(move, { key: 'ArrowLeft' });
+  fireEvent.keyDown(move, { key: 'Enter' });
+  expect(
+    compactLayout(readDashboard().dashboard.items)[0].children,
+  ).toMatchObject([{ i: 'orders', x: 0 }]);
+  expect(handles()).toHaveLength(0);
+  toggleGridOption('Изменение размера');
+  expect(handles()).toHaveLength(2);
+});
+
+test('ungrouping on mobile keeps both pinned offsets through undo, redo and reload', () => {
+  writeOffsetGroup(true);
   const page = render(<DemoRouter />);
   function checkUngrouped() {
     const { dashboard, status } = readDashboard();

@@ -1,10 +1,11 @@
 import { createLayout } from '../../../../components/BoardGrid';
 import { group, widget } from '../cards';
-import { desktopCols, groupSize, kinds } from '../constant';
+import { defaultGrid, desktopCols, groupSize, kinds } from '../constant';
 import type { Dashboard, Kind, Widget } from '../types';
 
 export const example: Dashboard = {
   days: 30,
+  grid: defaultGrid,
   items: createLayout(
     kinds.map((kind) => widget(kind, kind)),
     { cols: desktopCols },

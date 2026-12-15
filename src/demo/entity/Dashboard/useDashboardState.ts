@@ -9,6 +9,7 @@ import {
 import {
   addWidget,
   type Card,
+  collapseRows,
   compactCols,
   compactLayout,
   createGroup,
@@ -19,8 +20,10 @@ import {
   newId,
   type Period,
   readDashboard,
+  removeDashboards,
   saveCompact,
   saveDesktop,
+  withoutResizing,
   writeDashboard,
 } from '../../model/dashboard';
 import { compactGap, desktopGap } from './constant';
@@ -29,10 +32,11 @@ import { useCompactViewport } from './useCompactViewport';
 export type DashboardConfig = {
   storageKey: string;
   initial: Dashboard;
-  alternate: { href: string; icon: 'board' | 'folder'; label: string };
+  presets: readonly { storageKey: string; label: string }[];
+  selectPreset: (key: string) => void;
 };
 
-type Dialog = 'catalog' | 'group' | 'settings' | { cardId: string };
+type Dialog = 'catalog' | 'grid' | 'group' | 'settings' | { cardId: string };
 
 export function useDashboardState(config: DashboardConfig) {
   const { initial, storageKey } = config;
@@ -42,35 +46,37 @@ export function useDashboardState(config: DashboardConfig) {
     future: [],
     past: [],
   });
-  const { items } = current;
+  const { items, grid } = current;
   const compact = useCompactViewport();
-  const layouts = useMemo(
-    () => (compact ? compactLayout(items) : items),
-    [compact, items],
-  );
-  const [editing, setEditing] = useState(true);
+  const layouts = useMemo(() => {
+    const cards = compact ? compactLayout(items) : items;
+    return grid.resizable ? cards : withoutResizing(cards);
+  }, [compact, grid.resizable, items]);
   const [dialog, openDialog] = useState<Dialog>();
-  const [needsReset, setNeedsReset] = useState(loaded.status === 'error');
+  const [storageStatus, setStorageStatus] = useState(loaded.status);
+  const needsReset = storageStatus === 'error';
   const [saveFailed, setSaveFailed] = useState(false);
-  const lastSaved = useRef(
-    loaded.status === 'restored' ? loaded.dashboard : undefined,
-  );
+  // An untouched preset should not create a save, even after deletion.
+  const baseline = useRef(loaded.dashboard);
   const scrollTarget = useRef<string | undefined>(undefined);
 
   const save = useCallback(() => {
-    if (lastSaved.current !== current && !writeDashboard(current, storageKey)) {
+    if (!writeDashboard(current, storageKey)) {
       setSaveFailed(true);
       return false;
     }
-    lastSaved.current = current;
+    baseline.current = current;
+    setStorageStatus('restored');
     setSaveFailed(false);
-    setNeedsReset(false);
     return true;
   }, [current, storageKey]);
 
   useEffect(() => {
     // Only an explicit, successful replacement unlocks a failed restore.
-    if (!needsReset) save();
+    if (!needsReset) {
+      if (current !== baseline.current) save();
+      else setSaveFailed(false);
+    }
     const id = scrollTarget.current;
     if (id) {
       scrollTarget.current = undefined;
@@ -85,15 +91,34 @@ export function useDashboardState(config: DashboardConfig) {
       // The card can be taller than the viewport. Keep its controls in view.
       target?.focus();
     }
-  }, [needsReset, save]);
+  }, [current, needsReset, save]);
 
   function closeDialog() {
     openDialog(undefined);
   }
 
+  function deleteSaves(all: boolean) {
+    // Delete the visible preset last so a failed deletion leaves it usable.
+    const others = all
+      ? config.presets
+          .map((preset) => preset.storageKey)
+          .filter((key) => key !== storageKey)
+      : [];
+    if (!removeDashboards([...others, storageKey])) return false;
+    baseline.current = initial;
+    setStorageStatus('missing');
+    setSaveFailed(false);
+    change({ reset: initial });
+    closeDialog();
+    return true;
+  }
+
   function commit(next: Dashboard, scrollTo?: string) {
     scrollTarget.current = scrollTo;
-    change(next);
+    const pack =
+      next.grid.verticalCompact &&
+      (!grid.verticalCompact || next.items !== items);
+    change(pack ? { ...next, items: collapseRows(next.items) } : next);
     closeDialog();
   }
 
@@ -134,9 +159,10 @@ export function useDashboardState(config: DashboardConfig) {
     commitLayout,
     config,
     current,
+    deleteSaves,
     dialog,
-    editing,
     gap: compact ? compactGap : desktopGap,
+    hasSave: storageStatus === 'restored',
     layouts,
     needsReset,
     openDialog,
@@ -144,7 +170,6 @@ export function useDashboardState(config: DashboardConfig) {
     save,
     saveFailed,
     setPeriod: (days: Period) => change({ ...current, days }),
-    toggleEditing: () => setEditing((value) => !value),
     undo: () => change('undo'),
   };
 }

@@ -1,11 +1,7 @@
 import { DashboardPage } from '../page/DashboardPage';
-import { exampleParam, groupsParam, routes } from './constant';
+import { usePreset } from './usePreset';
 
 export function DemoRouter() {
-  const example = new URLSearchParams(window.location.search).get(exampleParam);
-  return (
-    <DashboardPage
-      config={example === groupsParam ? routes.groups : routes.dashboard}
-    />
-  );
+  const config = usePreset();
+  return <DashboardPage config={config} />;
 }

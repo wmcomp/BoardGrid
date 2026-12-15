@@ -1048,17 +1048,75 @@ async function openDemo(t: TestContext, options?: BrowserContextOptions) {
 test('the demo loads and switches examples under the GitHub Pages project path', async (t) => {
   const page = await openApp(t, 'dist', '/BoardGrid/');
   const dashboard = page.url();
-  const settings = page.getByRole('button', { name: 'Настройки дашборда' });
+  const preset = page.getByRole('banner').getByLabel('Пресет');
+  const finance = page.getByRole('heading', { name: 'Финансы' });
   assert.ok(await page.evaluate(() => document.styleSheets.length > 0));
-  await settings.click();
-  await page.getByRole('link', { name: 'Открыть пример с группами' }).click();
+  await preset.selectOption({ label: 'С группами' });
   await page.waitForURL(`${dashboard}?example=groups`);
   await page.reload();
-  await page.getByRole('heading', { name: 'Финансы' }).waitFor();
-  await settings.click();
-  await page.getByRole('link', { name: 'Вернуться к дашборду' }).click();
+  await finance.waitFor();
+  await preset.selectOption({ label: 'Стандартный' });
   await page.waitForURL(dashboard);
+  await finance.waitFor({ state: 'detached' });
+  await page.goBack();
+  await finance.waitFor();
+  await page.goForward();
+  await finance.waitFor({ state: 'detached' });
+  assert.equal(await preset.inputValue(), storageKey);
+});
+
+test('the auto-placement setting controls drops onto an occupied group', async (t) => {
+  const page = await openApp(t, 'dist', '/?example=groups', {
+    viewport: { height: 900, width: 1360 },
+  });
+  const target = page.locator('[data-board-grid="finance"]');
+  const orders = page.getByRole('button', { name: 'Переместить «Заказы»' });
+  const toggle = async () => {
+    await page.getByRole('button', { name: 'Настройки сетки' }).click();
+    await page.getByLabel('Авторазмещение при переносе').click();
+    await page.getByRole('button', { name: 'Применить' }).click();
+  };
+  await toggle();
+  await page.reload();
+  await orders.dragTo(target);
+  assert.equal(await target.locator('[data-board-card="orders"]').count(), 0);
+  await toggle();
+  await orders.dragTo(target);
+  await target.locator('[data-board-card="orders"]').waitFor();
+});
+
+test('the header fits narrow screens and keyboard deletion returns to grid settings', async (t) => {
+  const page = await openDemo(t);
+  const settings = page.getByRole('button', { name: 'Настройки сетки' });
+  for (const width of [1101, 761, 375, 320]) {
+    await page.setViewportSize({ height: 660, width });
+    await checkDemoTarget(page.getByLabel('Пресет'));
+    await checkDemoTarget(settings);
+    await checkDemoTarget(page.getByRole('button', { name: 'Просмотр' }));
+  }
+  await page.getByLabel('Период').selectOption('7');
+  await settings.press('Enter');
+  const clear = page.getByRole('button', { name: 'Удалить сохранения' });
+  await clear.press('Enter');
+  await page.keyboard.press('Escape');
+  assert.ok(
+    await clear.evaluate((button) => button === document.activeElement),
+  );
+  await clear.press('Enter');
+  await page
+    .getByRole('button', { exact: true, name: 'Удалить' })
+    .press('Enter');
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.ok(
+    await settings.evaluate((button) => button === document.activeElement),
+  );
+  assert.equal(await page.getByLabel('Период').inputValue(), '30');
+  await page.reload();
   await settings.waitFor();
+  assert.equal(
+    await page.evaluate((key) => localStorage.getItem(key), storageKey),
+    null,
+  );
 });
 
 test('touch keeps the selected revenue value visible until the next selection or blur', async (t) => {
@@ -1171,6 +1229,7 @@ test('closing settings restores keyboard focus to the widget trigger', async (t)
 
 test('failed restore keeps the saved board until explicit replacement', async (t) => {
   const page = await openDemo(t);
+  await page.getByLabel('Период').selectOption('90');
   const original = await page.evaluate((key) => {
     const board = JSON.parse(localStorage.getItem(key) ?? 'null');
     board.items[0].payload.kind = 'retired';
@@ -1274,6 +1333,7 @@ for (const width of [375, 1200]) {
   test(`save failure and the new widget stay visible at ${width}px`, async (t) => {
     const page = await openDemo(t);
     await page.setViewportSize({ height: 670, width });
+    await page.getByLabel('Период').selectOption('90');
     await failNextSave(page);
     await page.getByRole('button', { name: 'Добавить виджет' }).press('Enter');
     await page

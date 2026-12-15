@@ -8,7 +8,7 @@ import {
   storageKey,
 } from './constant';
 import { example } from './examples/constant';
-import { compactLayout, position } from './layout';
+import { collapseRows, compactLayout, position } from './layout';
 import type { Card, Dashboard, Position, Widget } from './types';
 
 function validName(name: unknown): name is string {
@@ -83,16 +83,42 @@ export function readDashboard(
   try {
     const raw = localStorage.getItem(key);
     if (raw === null) return { dashboard: fallback, status: 'missing' };
-    const { title, days, items } = JSON.parse(raw);
+    const { title, days, items, grid = fallback.grid } = JSON.parse(raw);
     if (!validName(title) || !periods.includes(days) || !Array.isArray(items))
+      return { dashboard: fallback, status: 'error' };
+    const { autoPlaceOnDrop, resizable, verticalCompact } = grid;
+    if (
+      typeof autoPlaceOnDrop !== 'boolean' ||
+      typeof resizable !== 'boolean' ||
+      typeof verticalCompact !== 'boolean'
+    )
       return { dashboard: fallback, status: 'error' };
     const ids = new Set<string>();
     const cards = items.map((item) => restoreCard(item, ids));
-    const restored = createLayout<Widget>(cards, { cols: desktopCols });
-    compactLayout(restored);
-    return { dashboard: { days, items: restored, title }, status: 'restored' };
+    const restored = verticalCompact
+      ? collapseRows(cards)
+      : createLayout<Widget>(cards, { cols: desktopCols });
+    if (!verticalCompact) compactLayout(restored);
+    return {
+      dashboard: {
+        days,
+        grid: { autoPlaceOnDrop, resizable, verticalCompact },
+        items: restored,
+        title,
+      },
+      status: 'restored',
+    };
   } catch {
     return { dashboard: fallback, status: 'error' };
+  }
+}
+
+export function removeDashboards(keys: string[]): boolean {
+  try {
+    for (const key of keys) localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
   }
 }
 

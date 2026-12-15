@@ -5,11 +5,17 @@ import {
   DashboardHeader,
   DashboardProvider,
   DashboardToolbar,
+  useDashboardControls,
 } from '../../entity/Dashboard';
 
 export function DashboardPage({ config }: { config: DashboardConfig }) {
+  const controls = useDashboardControls(config.storageKey);
   return (
-    <DashboardProvider config={config} key={config.storageKey}>
+    <DashboardProvider
+      config={config}
+      controls={controls}
+      key={config.storageKey}
+    >
       <DashboardHeader />
       <main className="shell">
         <DashboardToolbar />

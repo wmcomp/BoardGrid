@@ -4,6 +4,7 @@ import { WidgetCatalog } from '../../components/WidgetCatalog';
 import { CardSettings } from './CardSettings';
 import { useDashboard } from './context';
 import { DashboardSettings } from './DashboardSettings';
+import { GridSettings } from './GridSettings';
 
 export function DashboardDialogs() {
   const {
@@ -47,6 +48,12 @@ export function DashboardDialogs() {
       return (
         <Dialog close={closeDialog} title="Новая группа">
           <GroupForm items={items} onCreate={addGroup} />
+        </Dialog>
+      );
+    case 'grid':
+      return (
+        <Dialog close={closeDialog} title="Настройки сетки">
+          <GridSettings />
         </Dialog>
       );
     case 'settings':
