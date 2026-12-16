@@ -10,6 +10,10 @@
   right: 6px;
   bottom: 6px;
 }
+/* Keep top-level handles clear of the scrollport's overlay scrollbar. */
+[data-contained] [data-board-grid=""] > [data-board-card] > [data-resize="se"] {
+  right: 18px;
+}
 .canvas [data-board-card] > [data-resize="se"]::before {
   width: 9px;
   height: 9px;
@@ -232,10 +236,6 @@ td:last-child {
 .categories li > div > div {
   background: #5374fa;
 }
-footer a {
-  color: var(--blue);
-  text-underline-offset: 3px;
-}
 footer {
   padding: 24px 0;
   font-size: 12px;
@@ -251,4 +251,99 @@ footer {
 }
 .empty > svg {
   color: var(--blue);
+}
+
+.grid-tools [aria-expanded="true"],
+.catalog-toggle[aria-pressed="true"] {
+  color: #254be5;
+  background: #edf1ff;
+  border-color: #c2d0fa;
+}
+.catalog-strip {
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: #53617a;
+}
+.catalog-caption,
+.catalog-items {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+.catalog-caption {
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+.catalog-caption strong {
+  flex: none;
+}
+/* Keep the grid still during a gesture and leave room for the coordinates. */
+.catalog-caption output {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+.catalog-caption output span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .catalog-caption {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .catalog-caption output {
+    max-width: 100%;
+  }
+}
+.catalog-items {
+  flex-wrap: wrap;
+}
+@media (max-width: 980px) {
+  .catalog-items {
+    flex-wrap: nowrap;
+    padding: 3px;
+    margin-inline: -3px;
+    overflow-x: auto;
+  }
+}
+.catalog-items button {
+  height: 36px;
+  padding-inline: 12px;
+  touch-action: pan-x;
+  cursor: grab;
+  scroll-margin-inline: 4px;
+}
+.catalog-items svg {
+  color: var(--accent);
+}
+.catalog-items button:active {
+  cursor: grabbing;
+}
+.drop-empty [data-board-grid] {
+  min-height: 240px;
+  background: #edf1fb;
+  border: 1px dashed #98acce;
+  border-radius: 16px;
+}
+.drop-empty [data-board-grid]::before {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #576580;
+  pointer-events: none;
+  content: "Перетащите сюда первый виджет";
+}
+.canvas [data-board-group] > [data-resize="s"] {
+  width: 64px;
+  height: 18px;
+}
+.canvas [data-board-group] > [data-resize="s"][aria-pressed="false"]::before {
+  width: 32px;
+  height: 3px;
+  background: currentColor;
+  border: 0;
+  border-radius: 2px;
 }

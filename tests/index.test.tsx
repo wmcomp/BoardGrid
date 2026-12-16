@@ -4,13 +4,13 @@ import { updateLayout } from '../src/components/BoardGrid';
 import {
   compactLayout,
   example,
-  groupedExample,
   readDashboard,
   saveCompact,
   storageKey,
 } from '../src/demo/model/dashboard';
 import { salesByPeriod } from '../src/demo/model/sales';
 import { DemoRouter } from '../src/demo/route';
+import { groupedExample } from './constant';
 
 beforeAll(() => {
   // jsdom does not yet implement modal dialog methods.
@@ -138,46 +138,107 @@ test('clearing an empty dashboard preserves redo without writing to storage', ()
   expect(readDashboard().dashboard.items).toEqual([]);
 });
 
-for (const route of ['/', '/?example=groups']) {
-  test(`restoring the current example preserves undo and redo on ${route}`, () => {
-    window.history.replaceState(null, '', route);
-    // A restored example also has fresh item objects and explicit static flags.
-    const groups = route.includes('groups');
-    localStorage.setItem(
-      groups ? `${storageKey}.groups` : storageKey,
-      JSON.stringify(groups ? groupedExample : example),
-    );
-    render(<DemoRouter />);
-    const period = screen.getByLabelText('Период');
-    for (const value of ['7', '30', '90']) {
-      fireEvent.change(period, { target: { value } });
-    }
-    click('Отменить');
-    expect(period).toHaveValue('30');
-    const opener = openDialog('Настройки дашборда');
-    const write = rs.spyOn(
-      Object.getPrototypeOf(localStorage) as Storage,
-      'setItem',
-    );
-    try {
-      click('Восстановить пример');
-      expect(opener).toHaveFocus();
-      expect(write).not.toHaveBeenCalled();
-    } finally {
-      write.mockRestore();
-    }
-    click('Повторить');
-    expect(period).toHaveValue('90');
-    click('Отменить');
-    click('Отменить');
-    expect(period).toHaveValue('7');
-    click('Настройки дашборда');
+test('restoring the current example preserves undo and redo', () => {
+  // A restored example also has fresh item objects and explicit static flags.
+  localStorage.setItem(storageKey, JSON.stringify(example));
+  render(<DemoRouter />);
+  const period = screen.getByLabelText('Период');
+  for (const value of ['7', '30', '90']) {
+    fireEvent.change(period, { target: { value } });
+  }
+  click('Отменить');
+  expect(period).toHaveValue('30');
+  const opener = openDialog('Настройки дашборда');
+  const write = rs.spyOn(
+    Object.getPrototypeOf(localStorage) as Storage,
+    'setItem',
+  );
+  try {
     click('Восстановить пример');
-    expect(period).toHaveValue('30');
-    click('Отменить');
-    expect(period).toHaveValue('7');
+    expect(opener).toHaveFocus();
+    expect(write).not.toHaveBeenCalled();
+  } finally {
+    write.mockRestore();
+  }
+  click('Повторить');
+  expect(period).toHaveValue('90');
+  click('Отменить');
+  click('Отменить');
+  expect(period).toHaveValue('7');
+  click('Настройки дашборда');
+  click('Восстановить пример');
+  expect(period).toHaveValue('30');
+  click('Отменить');
+  expect(period).toHaveValue('7');
+});
+
+test('restoring a grouped dashboard returns to the flat example and can be undone', () => {
+  localStorage.setItem(storageKey, JSON.stringify(groupedExample));
+  render(<DemoRouter />);
+  const finance = () => screen.queryByRole('heading', { name: 'Финансы' });
+  expect(finance()).toBeVisible();
+  click('Настройки дашборда');
+  click('Восстановить пример');
+  expect(finance()).toBeNull();
+  const ids = () => readDashboard().dashboard.items.map(({ i }) => i);
+  expect(ids()).toEqual(example.items.map(({ i }) => i));
+  click('Отменить');
+  expect(finance()).toBeVisible();
+  expect(ids()).toEqual(groupedExample.items.map(({ i }) => i));
+  click('Повторить');
+  expect(finance()).toBeNull();
+});
+
+test('grouping the current widgets keeps edits and can be undone in one step', () => {
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  click('Настроить «Заказы»');
+  click('Закрепить');
+  click('Настроить «Выручка»');
+  fireEvent.change(screen.getByLabelText('Название'), {
+    target: { value: 'Доход' },
   });
-}
+  click('Сохранить');
+  click('Настроить «Средний чек»');
+  click('Удалить виджет');
+  const original = readDashboard().dashboard;
+  const pinned = original.items.find((item) => item.i === 'orders');
+  const group = screen.getByRole('button', { name: 'Сгруппировать виджеты' });
+  fireEvent.click(group);
+  const grouped = readDashboard().dashboard;
+  expect(grouped.days).toBe(7);
+  expect(grouped.items.find((item) => item.i === 'orders')).toEqual(pinned);
+  expect(
+    grouped.items.find((item) => item.i === 'finance')?.children,
+  ).toMatchObject([
+    { i: 'revenue', payload: { name: 'Доход' } },
+    { i: 'dynamic' },
+  ]);
+  expect(screen.getAllByRole('article')).toHaveLength(7);
+  expect(group).toBeDisabled();
+  click('Отменить');
+  expect(group).toBeEnabled();
+  expect(readDashboard().dashboard).toEqual(original);
+  click('Повторить');
+  expect(group).toBeDisabled();
+  expect(readDashboard().dashboard).toEqual(grouped);
+});
+
+test('regrouping opens a recreated topic without expanding the other groups', () => {
+  render(<DemoRouter />);
+  click('Сгруппировать виджеты');
+  click('Свернуть группу «Финансы»');
+  click('Свернуть группу «Заказы и каналы»');
+  click('Настроить группу «Финансы»');
+  click('Разгруппировать');
+  click('Сгруппировать виджеты');
+  expect(
+    screen.getByRole('button', { name: 'Свернуть группу «Финансы»' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Развернуть группу «Заказы и каналы»' }),
+  ).toBeVisible();
+});
 
 test('restoring the example also resets compact-only changes', () => {
   const compact = compactLayout(example.items);
@@ -195,26 +256,24 @@ test('restoring the example also resets compact-only changes', () => {
 });
 
 test('resetting an equivalent save with padded names preserves redo and the saved text', () => {
-  const key = `${storageKey}.groups`;
-  window.history.replaceState(null, '', '/?example=groups');
-  const saved = JSON.stringify(groupedExample, (field, value) =>
+  const saved = JSON.stringify(example, (field, value) =>
     field === 'title' || field === 'name' ? `  ${value}  ` : value,
   );
-  localStorage.setItem(key, saved);
+  localStorage.setItem(storageKey, saved);
   render(<DemoRouter />);
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
   click('Отменить');
-  const restored = localStorage.getItem(key);
+  const restored = localStorage.getItem(storageKey);
   click('Настройки дашборда');
   click('Восстановить пример');
   expect(screen.getByRole('button', { name: 'Повторить' })).toBeEnabled();
-  expect(localStorage.getItem(key)).toBe(restored);
+  expect(localStorage.getItem(storageKey)).toBe(restored);
   click('Повторить');
   expect(screen.getByLabelText('Период')).toHaveValue('7');
 });
 
 test('keeps redo and skips storage writes when saving an unchanged name', () => {
-  window.history.replaceState(null, '', '/?example=groups');
+  localStorage.setItem(storageKey, JSON.stringify(groupedExample));
   render(<DemoRouter />);
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
   click('Отменить');
@@ -247,92 +306,148 @@ test('keeps redo and skips storage writes when saving an unchanged name', () => 
   }
 });
 
-test('routes the two examples to independent saved dashboards and histories', () => {
-  window.history.replaceState(null, '', '/BoardGrid/?view=sales#demo');
+test('old demo URLs show one saved dashboard without a preset selector', () => {
+  localStorage.setItem(storageKey, JSON.stringify({ ...example, days: 7 }));
+  localStorage.setItem(`${storageKey}.groups`, JSON.stringify(groupedExample));
+  for (const name of ['groups', 'features', 'virtual', 'unknown']) {
+    window.history.replaceState(
+      null,
+      '',
+      `/BoardGrid/?example=${name}&returnPreset=groups#demo`,
+    );
+    const page = render(<DemoRouter />);
+    expect(screen.queryByLabelText('Пресет')).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /Возможности сетки|Виртуализация/ }),
+    ).toBeNull();
+    expect(screen.getByLabelText('Период')).toHaveValue('7');
+    expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
+    expect(screen.getAllByRole('article')).toHaveLength(example.items.length);
+    page.unmount();
+  }
+});
+
+test('URL changes preserve the dashboard, its history and preview mode', () => {
   render(<DemoRouter />);
-  const preset = () => screen.getByRole('combobox', { name: 'Пресет' });
-  expect(preset()).toHaveDisplayValue('Стандартный');
-  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  fireEvent.change(preset(), { target: { value: `${storageKey}.groups` } });
-  expect(window.location.href).toContain(
-    '/BoardGrid/?view=sales&example=groups#demo',
-  );
-  expect(preset()).toHaveDisplayValue('С группами');
-  expect(preset()).toHaveFocus();
-  expect(screen.getByRole('heading', { name: 'Финансы' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
-  expect(screen.getByLabelText('Период')).toHaveValue('30');
-  fireEvent.change(screen.getByLabelText('Период'), {
-    target: { value: '90' },
-  });
-  fireEvent.change(preset(), { target: { value: storageKey } });
-  expect(window.location.href).toContain('/BoardGrid/?view=sales#demo');
-  expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
-  expect(screen.getByLabelText('Период')).toHaveValue('7');
-  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
-  expect(readDashboard(`${storageKey}.groups`).dashboard.days).toBe(90);
+  const period = screen.getByLabelText('Период');
+  fireEvent.change(period, { target: { value: '7' } });
   click('Просмотр');
-  fireEvent.change(preset(), { target: { value: `${storageKey}.groups` } });
-  expect(screen.getByRole('button', { name: 'Редактировать' })).toBeEnabled();
-  expect(screen.queryByRole('button', { name: 'Настройки сетки' })).toBeNull();
-});
-
-test('falls back to the standard preset for unknown example URLs', () => {
-  window.history.replaceState(null, '', '/?example=unknown');
-  render(<DemoRouter />);
-  expect(screen.getByLabelText('Пресет')).toHaveDisplayValue('Стандартный');
-  expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
-});
-
-test('same-preset navigation updates the feature link without resetting dashboard edits', () => {
-  window.history.replaceState(null, '', '/BoardGrid/?view=sales#start');
-  render(<DemoRouter />);
-  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  const link = screen.getByRole('link', { name: /Возможности сетки/ });
-  window.history.replaceState(null, '', '/BoardGrid/?view=sales#orders');
-  fireEvent(window, new HashChangeEvent('hashchange'));
-  expect(link.getAttribute('href')).toContain(
-    '?view=sales&example=features#orders',
-  );
-  window.history.replaceState(null, '', '/BoardGrid/?view=summary#chart');
+  window.history.replaceState(null, '', '/BoardGrid/?example=virtual#orders');
   fireEvent(window, new PopStateEvent('popstate'));
-  expect(link.getAttribute('href')).toContain(
-    '?view=summary&example=features#chart',
-  );
-  expect(screen.getByLabelText('Период')).toHaveValue('7');
-  click('Отменить');
-  expect(screen.getByLabelText('Период')).toHaveValue('30');
-});
-
-function selectPreset(key: string) {
-  fireEvent.change(screen.getByLabelText('Пресет'), { target: { value: key } });
-}
-
-test('visiting an example keeps the dashboard draft and preview mode', () => {
-  localStorage.setItem(storageKey, '{');
-  render(<DemoRouter />);
-  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  click('Просмотр');
-  selectPreset('virtual');
-  expect(screen.getByLabelText('Пресет')).toHaveDisplayValue('Виртуализация');
-  expect(screen.getByLabelText('Пресет')).toHaveFocus();
-  expect(screen.queryByRole('alert')).toBeNull();
-  click('К дашборду');
-  expect(screen.getByLabelText('Период')).toHaveValue('7');
+  window.history.replaceState(null, '', '/BoardGrid/?example=virtual#revenue');
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  expect(screen.getByLabelText('Период')).toBe(period);
+  expect(period).toHaveValue('7');
   expect(screen.getByRole('button', { name: 'Редактировать' })).toBeEnabled();
-  expect(screen.getByRole('alert')).toHaveTextContent(
-    'Автосохранение отключено',
-  );
-  expect(localStorage.getItem(storageKey)).toBe('{');
+  expect(screen.getByLabelText('Только просмотр')).toBeChecked();
+  expect(screen.getByLabelText('Изменение размера')).toBeDisabled();
+  expect(screen.queryByRole('button', { name: 'Сброс дашборда' })).toBeNull();
+  click('Свернуть настройки сетки');
+  click('Редактировать');
+  click('Отменить');
+  expect(period).toHaveValue('30');
 });
 
-test('edits after a read failure survive preset changes without overwriting the original', () => {
+test('the sidebar starts expanded on every load without taking focus or creating a save', () => {
+  const name = 'Настройки сетки';
+  for (let load = 0; load < 2; load++) {
+    const page = render(<DemoRouter />);
+    const toggle = screen.getByRole('button', { name });
+    const panel = screen.getByRole('complementary', { name });
+    expect(panel).toBeVisible();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', panel.id);
+    expect(document.body).toHaveFocus();
+    click('Свернуть настройки сетки');
+    expect(toggle).toHaveFocus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name })).toBeNull();
+    expect(localStorage.getItem(storageKey)).toBeNull();
+    page.unmount();
+  }
+});
+
+test('the settings sidebar leaves the dashboard interactive and returns focus when collapsed', () => {
+  render(<DemoRouter />);
+  const name = 'Настройки сетки';
+  const opener = screen.getByRole('button', { name });
+  const panel = () => screen.queryByRole('complementary', { name });
+  opener.focus();
+  fireEvent.click(opener);
+  expect(opener).toHaveAttribute('aria-expanded', 'false');
+  expect(panel()).toBeNull();
+  fireEvent.click(opener);
+  expect(opener).toHaveAttribute('aria-expanded', 'true');
+  expect(panel()).toBeVisible();
+  expect(panel()).toHaveFocus();
+  expect(opener).toHaveAttribute('aria-controls', panel()?.id);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('button', { name: /Применить|Отмена/ })).toBeNull();
+  click('Свернуть настройки сетки');
+  expect(opener).toHaveFocus();
+  expect(panel()).toBeNull();
+  expect(localStorage.getItem(storageKey)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+
+  fireEvent.click(opener);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  expect(readDashboard().dashboard.days).toBe(7);
+  expect(panel()).toBeVisible();
+  const option = screen.getByLabelText('Фоновая сетка');
+  option.focus();
+  fireEvent.keyDown(option, { key: 'Escape' });
+  expect(opener).toHaveFocus();
+  expect(opener).toHaveAttribute('aria-expanded', 'false');
+  expect(panel()).toBeNull();
+});
+
+test('dashboard options apply immediately, undo separately and survive reload', () => {
+  const page = render(<DemoRouter />);
+  const virtual = { ...example.grid, virtualize: true };
+  const overscan = { ...virtual, overscan: 4 };
+  const drag = { ...overscan, dragHeading: true };
+  const changed = { ...drag, background: true };
+  const saved = () => readDashboard().dashboard.grid;
+  expect(screen.getByLabelText('Запас строк')).toBeDisabled();
+  fireEvent.click(screen.getByLabelText('Виртуализация'));
+  expect(saved()).toEqual(virtual);
+  expect(screen.getByLabelText('Запас строк')).toBeEnabled();
+  fireEvent.change(screen.getByLabelText('Запас строк'), {
+    target: { value: '4' },
+  });
+  expect(saved()).toEqual(overscan);
+  fireEvent.click(screen.getByLabelText('Перенос за заголовок'));
+  expect(saved()).toEqual(drag);
+  fireEvent.click(screen.getByLabelText('Фоновая сетка'));
+  expect(saved()).toEqual(changed);
+  expect(document.querySelector('[data-board-background]')).toBeInTheDocument();
+  for (const grid of [drag, overscan, virtual, example.grid]) {
+    click('Отменить');
+    expect(saved()).toEqual(grid);
+    expect(screen.getByLabelText('Запас строк')).toHaveValue(grid.overscan);
+    expect(screen.getByLabelText('Фоновая сетка')).not.toBeChecked();
+    expect(document.querySelector('[data-board-background]')).toBeNull();
+  }
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+  for (const grid of [virtual, overscan, drag, changed]) {
+    click('Повторить');
+    expect(saved()).toEqual(grid);
+  }
+  click('Свернуть настройки сетки');
+  expect(saved()).toEqual(changed);
+  page.unmount();
+  render(<DemoRouter />);
+  expect(screen.getByLabelText('Запас строк')).toHaveValue(4);
+  expect(screen.getByLabelText('Фоновая сетка')).toBeChecked();
+  expect(readDashboard().dashboard.grid).toEqual(changed);
+});
+
+test('edits after a read failure survive a URL change without overwriting the original', () => {
   localStorage.setItem(storageKey, '{');
   render(<DemoRouter />);
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  selectPreset(`${storageKey}.groups`);
-  expect(screen.queryByRole('alert')).toBeNull();
-  selectPreset(storageKey);
+  window.history.replaceState(null, '', '/?example=features');
+  fireEvent(window, new PopStateEvent('popstate'));
   expect(screen.getByLabelText('Период')).toHaveValue('7');
   expect(screen.getByRole('alert')).toHaveTextContent(
     'Автосохранение отключено',
@@ -340,14 +455,11 @@ test('edits after a read failure survive preset changes without overwriting the 
   expect(localStorage.getItem(storageKey)).toBe('{');
   click('Сбросить данные');
   click('Заменить текущим дашбордом');
-  selectPreset(`${storageKey}.groups`);
-  selectPreset(storageKey);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(readDashboard().dashboard.days).toBe(7);
 });
 
-test('deleting one or all presets clears only the corresponding drafts', () => {
-  const other = `${storageKey}.groups`;
+test('reset after a failed save clears the draft without retrying the write', () => {
   const storage = Object.getPrototypeOf(localStorage) as Storage;
   const write = rs.spyOn(storage, 'setItem').mockImplementation(() => {
     throw new Error('Storage full');
@@ -357,35 +469,18 @@ test('deleting one or all presets clears only the corresponding drafts', () => {
     fireEvent.change(screen.getByLabelText('Период'), {
       target: { value: '7' },
     });
-    selectPreset(other);
-    fireEvent.change(screen.getByLabelText('Период'), {
-      target: { value: '90' },
-    });
-    selectPreset(storageKey);
-    expect(screen.getByLabelText('Период')).toHaveValue('7');
-    click('Настройки сетки');
-    click('Удалить сохранения');
-    click('Удалить');
-    selectPreset(other);
-    expect(screen.getByLabelText('Период')).toHaveValue('90');
     expect(screen.getByRole('alert')).toHaveTextContent('Не удалось сохранить');
-    selectPreset(storageKey);
+    click('Сброс дашборда');
+    click('Сбросить');
     expect(screen.getByLabelText('Период')).toHaveValue('30');
     expect(screen.queryByRole('alert')).toBeNull();
-    click('Настройки сетки');
-    click('Удалить сохранения');
-    fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
-    click('Удалить');
-    selectPreset(other);
-    expect(screen.getByLabelText('Период')).toHaveValue('30');
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(write).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(1);
   } finally {
     write.mockRestore();
   }
 });
 
-test('undo to the saved dashboard discards a failed edit before switching presets', () => {
+test('undo to the saved dashboard discards a failed edit without another write', () => {
   render(<DemoRouter />);
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
   const storage = Object.getPrototypeOf(localStorage) as Storage;
@@ -398,8 +493,7 @@ test('undo to the saved dashboard discards a failed edit before switching preset
     });
     expect(screen.getByRole('alert')).toBeVisible();
     click('Отменить');
-    selectPreset(`${storageKey}.groups`);
-    selectPreset(storageKey);
+    expect(readDashboard().dashboard.days).toBe(7);
     expect(screen.getByLabelText('Период')).toHaveValue('7');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(write).toHaveBeenCalledTimes(1);
@@ -408,44 +502,38 @@ test('undo to the saved dashboard discards a failed edit before switching preset
   }
 });
 
-test('older saves use the original grid defaults and settings follow the preset', () => {
+test('older saves use the original defaults and restoring the example resets grid settings', () => {
   const { title, days, items } = example;
   localStorage.setItem(storageKey, JSON.stringify({ days, items, title }));
   render(<DemoRouter />);
   expect(screen.queryByRole('alert')).toBeNull();
-  click('Настройки сетки');
   const auto = () => screen.getByLabelText('Авторазмещение при переносе');
   expect(auto()).toBeChecked();
   expect(screen.getByLabelText('Изменение размера')).toBeChecked();
-  expect(screen.getByLabelText('Вертикальное схлопывание')).not.toBeChecked();
-  expect(screen.getByLabelText('Запретить пересечения')).not.toBeChecked();
+  expect(screen.getByLabelText('Уплотнение')).toHaveValue('none');
+  expect(screen.getByLabelText('При столкновении')).toHaveValue('push');
   expect(screen.getByLabelText('Виртуализация')).not.toBeChecked();
   expect(
     screen.getByLabelText('Автоматически увеличивать высоту групп'),
   ).not.toBeChecked();
   fireEvent.click(auto());
-  click('Применить');
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
-  fireEvent.change(screen.getByLabelText('Пресет'), {
-    target: { value: `${storageKey}.groups` },
-  });
+  click('Свернуть настройки сетки');
   click('Настройки сетки');
-  expect(auto()).toBeChecked();
-  click('Применить');
-  expect(localStorage.getItem(`${storageKey}.groups`)).toBeNull();
-  fireEvent.change(screen.getByLabelText('Пресет'), {
-    target: { value: storageKey },
-  });
+  expect(auto()).not.toBeChecked();
   click('Настройки дашборда');
   click('Восстановить пример');
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(true);
+  expect(auto()).toBeChecked();
   click('Отменить');
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
+  expect(auto()).not.toBeChecked();
 });
 
-test('legacy grid settings retain their values and default new options to off', () => {
+test('legacy grid settings retain their values and use defaults for new options', () => {
   const grid = {
     autoPlaceOnDrop: false,
+    preventCollision: true,
     resizable: false,
     verticalCompact: true,
   };
@@ -453,10 +541,11 @@ test('legacy grid settings retain their values and default new options to off', 
   localStorage.setItem(storageKey, raw);
   const page = render(<DemoRouter />);
   const restored = {
-    ...grid,
-    autoGrowGroups: false,
-    preventCollision: false,
-    virtualize: false,
+    ...example.grid,
+    autoPlaceOnDrop: false,
+    collision: 'prevent',
+    packing: 'vertical',
+    resizable: false,
   };
   expect(readDashboard()).toMatchObject({
     dashboard: { grid: restored },
@@ -464,14 +553,14 @@ test('legacy grid settings retain their values and default new options to off', 
   });
   const option = () =>
     screen.getByLabelText('Автоматически увеличивать высоту групп');
-  click('Настройки сетки');
   expect(option()).not.toBeChecked();
-  click('Применить');
+  expect(screen.getByLabelText('Уплотнение')).toHaveValue('vertical');
+  expect(screen.getByLabelText('При столкновении')).toHaveValue('prevent');
+  click('Свернуть настройки сетки');
   expect(localStorage.getItem(storageKey)).toBe(raw);
 
   click('Настройки сетки');
   fireEvent.click(option());
-  click('Применить');
   expect(readDashboard().dashboard.grid).toEqual({
     ...restored,
     autoGrowGroups: true,
@@ -481,11 +570,10 @@ test('legacy grid settings retain their values and default new options to off', 
   click('Повторить');
   page.unmount();
   render(<DemoRouter />);
-  click('Настройки сетки');
   expect(option()).toBeChecked();
 });
 
-test('deleting saves resets history and leaves other presets intact unless selected', () => {
+test('resetting the dashboard clears history and leaves unrelated storage intact', () => {
   const other = `${storageKey}.groups`;
   localStorage.setItem(other, JSON.stringify(groupedExample));
   localStorage.setItem('unrelated', 'keep');
@@ -495,12 +583,21 @@ test('deleting saves resets history and leaves other presets intact unless selec
     fireEvent.change(screen.getByLabelText('Период'), {
       target: { value: '7' },
     });
-    click('Настройки сетки');
-    click('Удалить сохранения');
-    click('Отмена');
+    const reset = openDialog('Сброс дашборда');
+    const confirmation = within(
+      screen.getByRole('dialog', { name: 'Сбросить дашборд?' }),
+    );
+    expect(confirmation.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(confirmation.getByRole('button', { name: 'Отмена' }));
+    expect(reset).toHaveFocus();
     expect(readDashboard().dashboard.days).toBe(7);
-    click('Удалить сохранения');
-    click('Удалить');
+    openDialog('Сброс дашборда');
+    click('Сбросить');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(reset).toHaveFocus();
+    expect(
+      screen.getByRole('complementary', { name: 'Настройки сетки' }),
+    ).toBeVisible();
     expect(localStorage.getItem(storageKey)).toBeNull();
     expect(localStorage.getItem(other)).toBe(JSON.stringify(groupedExample));
     expect(screen.getByLabelText('Период')).toHaveValue('30');
@@ -513,76 +610,56 @@ test('deleting saves resets history and leaves other presets intact unless selec
       target: { value: '90' },
     });
     expect(readDashboard().dashboard.days).toBe(90);
-    click('Настройки сетки');
-    click('Удалить сохранения');
-    fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
-    click('Удалить');
-    expect(localStorage.getItem(other)).toBeNull();
-    expect(localStorage.getItem(storageKey)).toBeNull();
+    expect(localStorage.getItem(other)).toBe(JSON.stringify(groupedExample));
     expect(localStorage.getItem('unrelated')).toBe('keep');
   } finally {
     localStorage.removeItem('unrelated');
   }
 });
 
-test('a failed deletion preserves the board and allows retry', () => {
+test('a failed reset preserves the board and focus for retry', () => {
   render(<DemoRouter />);
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  const groups = () => screen.getByLabelText('Добавить групп');
+  const size = () => screen.getByLabelText('Виджетов в группе');
+  const overscan = () => screen.getByLabelText('Запас строк');
+  fireEvent.change(groups(), { target: { value: '88' } });
+  fireEvent.change(size(), { target: { value: '9' } });
+  fireEvent.click(screen.getByLabelText('Виртуализация'));
+  fireEvent.change(overscan(), { target: { value: '-1' } });
+  expect(overscan()).toBeInvalid();
+  const reset = openDialog('Сброс дашборда');
+  const confirm = screen.getByRole('button', { name: 'Сбросить' });
+  confirm.focus();
   const storage = Object.getPrototypeOf(localStorage) as Storage;
   const remove = rs.spyOn(storage, 'removeItem').mockImplementationOnce(() => {
     throw new Error('Storage unavailable');
   });
   try {
-    click('Настройки сетки');
-    click('Удалить сохранения');
-    click('Удалить');
-    expect(screen.getByRole('alert')).toHaveTextContent('Не удалось удалить');
+    fireEvent.click(confirm);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Не удалось сбросить дашборд. Попробуйте ещё раз.',
+    );
     expect(readDashboard().dashboard.days).toBe(7);
     expect(screen.getByLabelText('Период')).toHaveValue('7');
-    click('Удалить');
-    expect(screen.queryByRole('alert')).toBeNull();
-    expect(localStorage.getItem(storageKey)).toBeNull();
-  } finally {
-    remove.mockRestore();
-  }
-});
-
-test('a partial deletion reports the remaining preset and keeps focus for retry', () => {
-  const other = `${storageKey}.groups`;
-  localStorage.setItem(other, JSON.stringify(groupedExample));
-  render(<DemoRouter />);
-  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
-  const settings = openDialog('Настройки сетки');
-  click('Удалить сохранения');
-  fireEvent.click(screen.getByLabelText('Удалить сохранения всех пресетов'));
-  expect(screen.getByText(/Все пресеты вернутся/)).toHaveTextContent(
-    'несохранённые черновики',
-  );
-  const confirm = screen.getByRole('button', { name: 'Удалить' });
-  confirm.focus();
-  const storage = Object.getPrototypeOf(localStorage) as Storage;
-  const original = storage.removeItem;
-  const remove = rs
-    .spyOn(storage, 'removeItem')
-    .mockImplementationOnce((key) => original.call(localStorage, key))
-    .mockImplementationOnce(() => {
-      throw new Error('Storage unavailable');
-    });
-  try {
-    fireEvent.click(confirm);
-    expect(localStorage.getItem(other)).toBeNull();
-    expect(readDashboard().dashboard.days).toBe(7);
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Удалена только часть сохранений. Пресет «Стандартный» остался без изменений.',
-    );
     expect(screen.getByRole('button', { name: 'Отменить' })).toBeEnabled();
     expect(confirm).toHaveFocus();
+    expect(groups()).toHaveValue(88);
+    expect(size()).toHaveValue(9);
     fireEvent.click(confirm);
     expect(screen.queryByRole('alert')).toBeNull();
     expect(localStorage.getItem(storageKey)).toBeNull();
     expect(screen.getByLabelText('Период')).toHaveValue('30');
     expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
-    expect(settings).toHaveFocus();
+    expect(reset).toHaveFocus();
+    expect(groups()).toHaveValue(0);
+    expect(size()).toHaveValue(10);
+    expect(
+      screen.getByRole('button', { name: 'Добавить группы' }),
+    ).toBeDisabled();
+    expect(overscan()).toBeDisabled();
+    expect(overscan()).toHaveValue(example.grid.overscan);
+    expect(overscan()).not.toHaveAttribute('aria-invalid', 'true');
   } finally {
     remove.mockRestore();
   }
@@ -656,8 +733,13 @@ test('changes the period, previews a dashboard and restores state after reload',
   expect(screen.getByText('694 820 ₽')).toBeInTheDocument();
   click('Просмотр');
   expect(
-    screen.queryByRole('button', { name: /Переместить|Настроить|Добавить/ }),
+    within(screen.getByRole('main')).queryByRole('button', {
+      name: /Переместить|Настроить|Добавить/,
+    }),
   ).toBeNull();
+  expect(
+    screen.getByRole('button', { name: 'Добавить группы' }),
+  ).toBeDisabled();
   page.unmount();
   render(<DemoRouter />);
   expect(screen.getByLabelText('Период')).toHaveValue('7');
@@ -756,6 +838,11 @@ test('keeps unreadable dashboards intact across edits and a cancelled reset', ()
     JSON.stringify({ ...example, grid: { ...example.grid, virtualize: null } }),
     JSON.stringify({
       ...example,
+      grid: { ...example.grid, collision: 'invalid' },
+    }),
+    JSON.stringify({ ...example, grid: { ...example.grid, packing: true } }),
+    JSON.stringify({
+      ...example,
       grid: { ...example.grid, preventCollision: 'true' },
     }),
     JSON.stringify({
@@ -808,15 +895,14 @@ test('does not overwrite valid data when storage temporarily denies reads', () =
   }
 });
 
-test('deleting an unreadable save enables autosave on the next edit', () => {
+test('resetting an unreadable save enables autosave on the next edit', () => {
   localStorage.setItem(storageKey, '{');
   render(<DemoRouter />);
   expect(screen.getByRole('alert')).toHaveTextContent(
     'Автосохранение отключено',
   );
-  click('Настройки сетки');
-  click('Удалить сохранения');
-  click('Удалить');
+  click('Сброс дашборда');
+  click('Сбросить');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(localStorage.getItem(storageKey)).toBeNull();
   fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });

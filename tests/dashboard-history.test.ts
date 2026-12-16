@@ -11,14 +11,76 @@ import {
 
 afterEach(() => localStorage.removeItem(storageKey));
 
-test('each grid setting survives a reload and affects preset comparison', () => {
+test('each grid setting survives a reload and affects dashboard comparison', () => {
   for (const [key, value] of Object.entries(example.grid)) {
-    const grid = { ...example.grid, [key]: !value };
+    const changed =
+      key === 'packing'
+        ? 'horizontal'
+        : key === 'collision'
+          ? 'prevent'
+          : key === 'overscan'
+            ? 0
+            : !value;
+    const grid = { ...example.grid, [key]: changed };
     writeDashboard({ ...example, grid });
     const { dashboard, status } = readDashboard();
     expect(status, key).toBe('restored');
     expect(dashboard.grid, key).toEqual(grid);
     expect(sameDashboard(dashboard, example), key).toBe(false);
+  }
+});
+
+test('legacy grid flags migrate without overwriting the original save', () => {
+  for (const verticalCompact of [false, true]) {
+    for (const preventCollision of [undefined, false, true]) {
+      const grid = {
+        autoPlaceOnDrop: false,
+        preventCollision,
+        resizable: false,
+        verticalCompact,
+        virtualize: true,
+      };
+      const raw = JSON.stringify({ ...example, grid });
+      localStorage.setItem(storageKey, raw);
+      const { dashboard, status } = readDashboard();
+      expect(status).toBe('restored');
+      expect(dashboard.grid).toEqual({
+        ...example.grid,
+        autoPlaceOnDrop: false,
+        collision: preventCollision ? 'prevent' : 'push',
+        packing: verticalCompact ? 'vertical' : 'none',
+        resizable: false,
+        virtualize: true,
+      });
+      expect(localStorage.getItem(storageKey)).toBe(raw);
+    }
+  }
+});
+
+test('saved grids reject unknown policies and malformed legacy flags', () => {
+  const legacy = { autoPlaceOnDrop: true, resizable: true };
+  for (const grid of [
+    { ...example.grid, packing: 'diagonal' },
+    { ...example.grid, collision: 'swap' },
+    legacy,
+    { ...legacy, verticalCompact: null },
+    { ...legacy, preventCollision: 1, verticalCompact: true },
+  ]) {
+    localStorage.setItem(storageKey, JSON.stringify({ ...example, grid }));
+    expect(readDashboard().status).toBe('error');
+  }
+});
+
+test('saved grids reject invalid overscan and non-boolean appearance flags', () => {
+  for (const overscan of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, '2', null]) {
+    const grid = { ...example.grid, overscan };
+    localStorage.setItem(storageKey, JSON.stringify({ ...example, grid }));
+    expect(readDashboard().status, String(overscan)).toBe('error');
+  }
+  for (const key of ['background', 'dragHeading', 'styleless', 'transform']) {
+    const grid = { ...example.grid, [key]: 'false' };
+    localStorage.setItem(storageKey, JSON.stringify({ ...example, grid }));
+    expect(readDashboard().status, key).toBe('error');
   }
 });
 
@@ -29,7 +91,7 @@ test('saved grids ignore unknown fields but require the original options', () =>
   expect(status).toBe('restored');
   expect(dashboard.grid).toEqual(example.grid);
   expect(sameDashboard(dashboard, example)).toBe(true);
-  for (const key of ['autoPlaceOnDrop', 'resizable', 'verticalCompact']) {
+  for (const key of ['autoPlaceOnDrop', 'resizable', 'packing', 'collision']) {
     writeDashboard({ ...example, grid: { ...grid, [key]: undefined } });
     expect(readDashboard().status, key).toBe('error');
   }

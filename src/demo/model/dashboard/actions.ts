@@ -1,4 +1,5 @@
 import { createLayout, transferItem } from '../../../components/BoardGrid';
+import { defaultGrid, gridPolicy } from '../grid';
 import { group, widget } from './cards';
 import { compactCols, desktopCols, groupSize } from './constant';
 import { compactLayout, position, saveCompact, saveDesktop } from './layout';
@@ -9,7 +10,7 @@ export function addWidget(
   id: string,
   kind: Kind,
   original?: Card,
-  preventCollision = false,
+  grid = defaultGrid,
   compact = false,
 ): Card[] {
   const input = widget(kind, id);
@@ -18,25 +19,29 @@ export function addWidget(
     input.h = original.h;
     if (original.payload) input.payload = { ...original.payload, kind };
   }
-  const next = createLayout<Widget>([...items, input], { cols: desktopCols });
-  const dashboard = saveDesktop(items, next);
+  const policy = gridPolicy(grid);
+  const next = createLayout<Widget>([...items, input], {
+    ...policy,
+    cols: desktopCols,
+  });
+  const dashboard = saveDesktop(items, next, grid);
   const owner =
     original && items.find((item) => item.children?.includes(original));
   if (!owner) return dashboard;
 
   // Resolve collisions on the visible grid. The root copy also retains both
   // sizes if the visible grid or a pinned group on the other grid rejects it.
-  const visible = compact ? compactLayout(dashboard) : dashboard;
+  const visible = compact ? compactLayout(dashboard, grid) : dashboard;
   const grouped = transferItem(visible, id, {
+    ...policy,
     autoPlace: true,
     cols: compact ? compactCols : desktopCols,
-    preventCollision,
     to: [owner.i],
   });
   if (grouped === visible) return dashboard;
   return compact
-    ? saveCompact(dashboard, grouped)
-    : saveDesktop(dashboard, grouped);
+    ? saveCompact(dashboard, grouped, grid)
+    : saveDesktop(dashboard, grouped, grid);
 }
 
 function canMoveWidget(item: Card) {
@@ -57,8 +62,7 @@ export function widgetDestinations(
   card: Card,
   cols: number,
   canDrop: (next: Card[]) => boolean,
-  verticalCompact: boolean,
-  preventCollision = false,
+  grid = defaultGrid,
 ) {
   if (!canMoveWidget(card)) return [];
   const groups = items.filter((item) => item.children);
@@ -67,17 +71,19 @@ export function widgetDestinations(
   );
   const targets: (Card | null)[] = groups.filter((item) => item !== current);
   if (current) targets.unshift(null);
+  const policy = gridPolicy(grid);
+  // Removing a card can make two short rows wrap into two taller ones.
+  const checkSource = !!current?.static && !!policy.compactor;
   return targets.map((target) => {
     const next = transferItem(items, card.i, {
+      ...policy,
       autoPlace: true,
       cols,
       from: current ? [current.i] : [],
-      preventCollision,
       to: target ? [target.i] : [],
-      verticalCompact,
     });
-    // Only the receiving group can grow on the other screen.
-    const disabled = next === items || (!!target?.static && !canDrop(next));
+    const disabled =
+      next === items || ((checkSource || !!target?.static) && !canDrop(next));
     return { disabled, next, target };
   });
 }
@@ -87,12 +93,14 @@ export function createGroup(
   id: string,
   title: string,
   selected: ReadonlySet<string>,
+  grid = defaultGrid,
 ): Card[] {
   const members = availableForGroup(items).filter((item) =>
     selected.has(item.i),
   );
   const moved = new Set(members);
   const cols = groupSize.w;
+  const policy = gridPolicy(grid);
   const children = createLayout<Widget>(
     members.map((item) => ({
       ...item,
@@ -100,7 +108,7 @@ export function createGroup(
       x: undefined,
       y: undefined,
     })),
-    { cols },
+    { ...policy, cols },
   );
   const h = children.reduce(
     (height, child) => Math.max(height, child.y + child.h),
@@ -111,7 +119,7 @@ export function createGroup(
       ...items.filter((item) => !moved.has(item)),
       { ...group(id, title), children, h },
     ],
-    { cols: desktopCols },
+    { ...policy, cols: desktopCols },
   );
 }
 

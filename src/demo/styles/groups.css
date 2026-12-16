@@ -227,3 +227,26 @@
     height: 19px;
   }
 }
+
+.drag-heading header:has([data-board-drag]) > h2 {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.canvas [data-board-styleless][data-board-card] {
+  border-radius: 6px;
+}
+.canvas [data-board-styleless][data-board-group] {
+  outline: 1px dashed #98acce;
+  outline-offset: -1px;
+  background: var(--board-group-background);
+}
+.canvas [data-board-styleless]:is([data-board-active], [aria-pressed="true"]) {
+  outline: 2px solid #089571;
+  outline-offset: 1px;
+}
+.canvas [data-board-styleless] > [data-board-placeholder] {
+  outline: 2px dashed #089571;
+  background: #48d5ac40;
+}

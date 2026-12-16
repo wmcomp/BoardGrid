@@ -10,15 +10,28 @@ export function positionHints(items: Card[]) {
       .replace(/\s+/g, ' ');
   }
 
-  const counts = new Map<string, number>();
-  for (const item of items) {
-    const key = name(item);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
+  function slot(item: Card, label: string) {
+    return `${item.x},${item.y}:${label}`;
   }
-  return (item: Card) =>
-    (counts.get(name(item)) ?? 0) > 1
-      ? ` · столбец ${item.x + 1}, строка ${item.y + 1}`
-      : '';
+
+  const counts = new Map<string, number>();
+  const stacks = new Map<string, Map<string, number>>();
+  for (const item of items) {
+    const label = name(item);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    // Overlap mode can place same-named cards in exactly the same cell.
+    const key = slot(item, label);
+    const stack = stacks.get(key) ?? new Map<string, number>();
+    stack.set(item.i, stack.size + 1);
+    stacks.set(key, stack);
+  }
+  return (item: Card) => {
+    const label = name(item);
+    if ((counts.get(label) ?? 0) < 2) return '';
+    const stack = stacks.get(slot(item, label));
+    const suffix = stack && stack.size > 1 ? ` · №${stack.get(item.i)}` : '';
+    return ` · столбец ${item.x + 1}, строка ${item.y + 1}${suffix}`;
+  };
 }
 
 export function newId() {
@@ -41,11 +54,15 @@ export function widgetSize(kind: Kind, compact = false) {
   return { ...size, minW: w, w };
 }
 
-export function widget(kind: Kind, id: string): LayoutInput<Widget> {
+export function widget(
+  kind: Kind,
+  id: string,
+  sample?: number,
+): LayoutInput<Widget> {
   return {
     ...widgetSize(kind),
     i: id,
-    payload: { kind, name: catalog[kind] },
+    payload: { kind, name: catalog[kind], sample },
     resizeHandles: ['se'],
   };
 }
@@ -55,7 +72,7 @@ export function group(id: string, title: string): LayoutInput<Widget> {
     ...groupSize,
     children: [],
     i: id,
-    resizeHandles: ['se'],
+    resizeHandles: ['s', 'se'],
     title,
   };
 }

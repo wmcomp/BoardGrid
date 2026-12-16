@@ -1,7 +1,6 @@
 import { BoardDragHandle } from '../../../components/BoardGrid';
-import type { Card, Period } from '../../model/dashboard';
+import { type Card, metricKinds, type Period } from '../../model/dashboard';
 import { Icon } from '../Icon';
-import { trends } from './constant';
 import { WidgetBody } from './WidgetBody';
 import './Charts.css';
 
@@ -15,10 +14,14 @@ export function WidgetView({
   onEdit?: () => void;
 }) {
   if (!item.payload) return null;
-  const { kind, name } = item.payload;
-  const small = kind in trends;
+  const { kind, name, sample } = item.payload;
+  const small = metricKinds.some((metric) => metric === kind);
   return (
-    <article className={small ? 'widget summary' : 'widget'} data-kind={kind}>
+    <article
+      className={small ? 'widget summary' : 'widget'}
+      data-kind={kind}
+      data-sample={sample}
+    >
       <header>
         {small && (
           <span className="icon-tile">
@@ -46,7 +49,7 @@ export function WidgetView({
           </div>
         )}
       </header>
-      <WidgetBody days={days} kind={kind} />
+      <WidgetBody days={days} kind={kind} sample={sample} />
     </article>
   );
 }

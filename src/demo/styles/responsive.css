@@ -74,11 +74,6 @@
   .history {
     gap: 2px;
   }
-  .grid-tools,
-  .preset,
-  .preset select {
-    min-width: 0;
-  }
 }
 @media (max-width: 760px) {
   .shell {
@@ -138,9 +133,6 @@
   .grid-tools .btn {
     flex: 1;
   }
-  .preset select {
-    width: calc(100% + 18px);
-  }
 }
 @media (max-width: 520px) {
   .catalog button {
@@ -183,27 +175,15 @@
 }
 @media (max-width: 370px) {
   .grid-tools button svg,
-  .preset svg:first-child,
   .actions svg:first-child,
   .tools .btn svg,
   .summary .icon-tile {
     display: none;
   }
-  .preset select,
   .period select {
     padding-left: 8px;
   }
   .grid-actions button {
     flex: 1;
-  }
-  dialog:has(.grid-settings) {
-    padding: 18px;
-  }
-  .grid-option {
-    gap: 10px;
-  }
-  .grid-option + .grid-option {
-    padding-top: 10px;
-    margin-top: 10px;
   }
 }

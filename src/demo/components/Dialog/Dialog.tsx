@@ -30,17 +30,16 @@ export function Dialog({
       const previous = opener.current;
       const active = document.activeElement;
       if (active !== document.body && active !== previous) return;
-      if (
+      const target =
         previous instanceof HTMLElement &&
         previous !== document.body &&
         previous.isConnected
-      ) {
-        if (active !== previous) previous.focus();
-        // Native close restores focus without scrolling after a layout change.
-        previous.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-      } else {
-        fallbackFocus?.()?.focus();
-      }
+          ? previous
+          : fallbackFocus?.();
+      if (!target) return;
+      // WebKit can defer focus scrolling until after the next card is revealed.
+      if (active !== target) target.focus({ preventScroll: true });
+      target.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     };
   }, [fallbackFocus]);
 

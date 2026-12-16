@@ -1,24 +1,9 @@
-import type { PropsWithChildren } from 'react';
-import {
-  type DashboardConfig,
-  DashboardProvider,
-  useDashboardControls,
-} from '../../entity/Dashboard';
+import { Dashboard, DashboardProvider } from '../../entity/Dashboard';
 
-export function DemoPage({
-  children,
-  dashboard,
-}: PropsWithChildren<{ dashboard?: DashboardConfig }>) {
-  // Keep unsaved dashboard drafts while visiting the standalone examples.
-  const controls = useDashboardControls();
-  if (!dashboard) return children;
+export function DemoPage() {
   return (
-    <DashboardProvider
-      config={dashboard}
-      controls={controls}
-      key={dashboard.storageKey}
-    >
-      {children}
+    <DashboardProvider>
+      <Dashboard />
     </DashboardProvider>
   );
 }

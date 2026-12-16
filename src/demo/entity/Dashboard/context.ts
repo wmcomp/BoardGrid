@@ -1,12 +1,9 @@
 import { createContext, useContext } from 'react';
-import type { useDashboardControls } from './useDashboardControls';
 import type { useDashboardState } from './useDashboardState';
 
-export const DashboardContext = createContext<
-  | (ReturnType<typeof useDashboardState> &
-      Omit<ReturnType<typeof useDashboardControls>, 'drafts'>)
-  | null
->(null);
+export const DashboardContext = createContext<ReturnType<
+  typeof useDashboardState
+> | null>(null);
 
 export function useDashboard() {
   const value = useContext(DashboardContext);

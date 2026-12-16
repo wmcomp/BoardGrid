@@ -1,16 +1,10 @@
 import { Icon } from '../../components/Icon';
 import { RenameForm } from '../../components/RenameForm';
-import { sameDashboard } from '../../model/dashboard';
+import { example, sameDashboard } from '../../model/dashboard';
 import { useDashboard } from './context';
 
 export function DashboardSettings() {
-  const {
-    closeDialog,
-    commit,
-    current,
-    config: { initial },
-    setCollapsedGroups,
-  } = useDashboard();
+  const { closeDialog, commit, current, setCollapsedGroups } = useDashboard();
   return (
     <>
       <RenameForm
@@ -22,8 +16,8 @@ export function DashboardSettings() {
         <button
           onClick={() => {
             setCollapsedGroups([]);
-            if (sameDashboard(current, initial)) closeDialog();
-            else commit(initial);
+            if (sameDashboard(current, example)) closeDialog();
+            else commit(example);
           }}
           type="button"
         >

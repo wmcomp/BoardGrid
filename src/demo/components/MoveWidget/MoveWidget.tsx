@@ -3,6 +3,7 @@ import {
   positionHints,
   widgetDestinations,
 } from '../../model/dashboard';
+import type { GridSettings } from '../../model/grid';
 import { Icon } from '../Icon';
 
 export function MoveWidget({
@@ -11,25 +12,16 @@ export function MoveWidget({
   cols,
   canDrop,
   onMove,
-  preventCollision,
-  verticalCompact,
+  grid,
 }: {
   items: Card[];
   card: Card;
   cols: number;
   canDrop: (next: Card[]) => boolean;
   onMove: (next: Card[]) => void;
-  preventCollision: boolean;
-  verticalCompact: boolean;
+  grid: GridSettings;
 }) {
-  const destinations = widgetDestinations(
-    items,
-    card,
-    cols,
-    canDrop,
-    verticalCompact,
-    preventCollision,
-  );
+  const destinations = widgetDestinations(items, card, cols, canDrop, grid);
   if (!destinations.length) return null;
   const hint = positionHints(items.filter((item) => item.children));
   return (

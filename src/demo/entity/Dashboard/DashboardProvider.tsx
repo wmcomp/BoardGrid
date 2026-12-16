@@ -1,19 +1,11 @@
 import type { PropsWithChildren } from 'react';
 import { DashboardContext } from './context';
-import type { useDashboardControls } from './useDashboardControls';
-import { type DashboardConfig, useDashboardState } from './useDashboardState';
+import { useDashboardState } from './useDashboardState';
 
-export function DashboardProvider({
-  children,
-  config,
-  controls: { drafts, ...controls },
-}: PropsWithChildren<{
-  config: DashboardConfig;
-  controls: ReturnType<typeof useDashboardControls>;
-}>) {
-  const state = useDashboardState(config, drafts);
+export function DashboardProvider({ children }: PropsWithChildren) {
+  const state = useDashboardState();
   return (
-    <DashboardContext.Provider value={{ ...state, ...controls }}>
+    <DashboardContext.Provider value={state}>
       {children}
     </DashboardContext.Provider>
   );

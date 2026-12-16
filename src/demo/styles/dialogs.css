@@ -75,104 +75,10 @@ dialog input {
   color: #be2d41;
   background: #fff1f3;
 }
-.grid-settings,
-.delete-saves {
+.reset-dashboard {
   flex-direction: column;
   gap: 0;
   align-items: stretch;
-}
-dialog[open]:has(> .grid-settings) {
-  display: flex;
-  flex-direction: column;
-  width: min(530px, 94%);
-  max-height: calc(100vh - 28px);
-}
-@supports (height: 100dvh) {
-  dialog[open]:has(> .grid-settings) {
-    max-height: calc(100dvh - 28px);
-  }
-}
-dialog:has(> .grid-settings) > .panel-title {
-  flex: none;
-  margin-bottom: 14px;
-}
-.grid-settings {
-  min-height: 0;
-}
-.grid-options {
-  padding: 5px 10px 5px 4px;
-  margin-inline: -4px -10px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.grid-option {
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  line-height: 1.45;
-  color: var(--muted);
-  cursor: pointer;
-}
-.grid-option + .grid-option {
-  padding-top: 12px;
-  margin-top: 12px;
-  border-top: 1px solid var(--stroke);
-}
-.grid-option strong {
-  display: block;
-  margin-bottom: 4px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #172038;
-}
-.delete-saves input {
-  flex: none;
-  width: 17px;
-  height: 17px;
-  margin: 0;
-  accent-color: var(--blue);
-}
-.grid-option input {
-  flex: none;
-  width: 40px;
-  height: 24px;
-  padding: 3px;
-  margin: 0 0 0 auto;
-  appearance: none;
-  cursor: pointer;
-  background: #8793a8;
-  border: none;
-  border-radius: 12px;
-}
-.grid-option input::before {
-  display: block;
-  width: 18px;
-  height: 18px;
-  content: "";
-  background: white;
-  border-radius: 50%;
-  box-shadow: 0 1px 3px #17233d30;
-}
-.grid-option input:checked {
-  background: var(--blue);
-}
-.grid-option input:checked::before {
-  transform: translateX(16px);
-}
-.grid-option:has(input:disabled),
-.grid-option input:disabled {
-  cursor: default;
-}
-.grid-option input:disabled {
-  opacity: 0.45;
-}
-@media (forced-colors: active) {
-  .grid-option input {
-    appearance: auto;
-  }
-  .grid-option input::before {
-    display: none;
-  }
 }
 .grid-actions {
   display: flex;
@@ -184,28 +90,20 @@ dialog:has(> .grid-settings) > .panel-title {
   margin-top: 12px;
   border-top: 1px solid var(--stroke);
 }
-.delete-saves p {
+.reset-dashboard p {
   margin: 0;
   line-height: 1.5;
 }
-.delete-saves label {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 16px;
-  font-size: 14px;
-  cursor: pointer;
-}
-.delete-saves [role="alert"] {
+.reset-dashboard [role="alert"] {
   margin-top: 12px;
   color: #be2d41;
 }
-.confirm-delete {
+.confirm-reset {
   color: white;
   background: #c82840;
   border-color: #c82840;
 }
-.confirm-delete:hover {
+.confirm-reset:hover {
   background: #b01f34;
   border-color: #b01f34;
 }

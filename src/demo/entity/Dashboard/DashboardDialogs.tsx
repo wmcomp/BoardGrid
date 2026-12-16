@@ -4,7 +4,7 @@ import { WidgetCatalog } from '../../components/WidgetCatalog';
 import { CardSettings } from './CardSettings';
 import { useDashboard } from './context';
 import { DashboardSettings } from './DashboardSettings';
-import { GridSettings } from './GridSettings';
+import { ResetDashboardDialog } from './ResetDashboardDialog';
 import { inTabOrder } from './useCardFocus';
 
 export function DashboardDialogs() {
@@ -12,24 +12,27 @@ export function DashboardDialogs() {
     add,
     addGroup,
     collapsedGroups,
-    current: { items, grid },
+    current,
     dialog,
     layouts,
     closeDialog,
   } = useDashboard();
 
+  const { items, grid } = current;
+
   function fallbackFocus() {
     const actions = Array.from(
       document.querySelectorAll<HTMLButtonElement>('[data-card-action]'),
     );
-    if (typeof dialog !== 'object') return actions[0];
+    if (typeof dialog !== 'object' || actions[0]?.dataset.cardAction === '')
+      return actions[0];
     const moved = actions.find(
       (button) => button.dataset.cardAction === dialog.cardId,
     );
     if (moved) return moved;
     // The virtual window does not contain every action. useCardFocus
     // restores the original Tab position once the new row has mounted.
-    if (grid.virtualize && actions[0]?.dataset.cardAction !== '') return;
+    if (grid.virtualize) return;
 
     // Deletion or ungrouping leaves the next control in the old Tab position.
     const cards = inTabOrder(items, collapsedGroups);
@@ -40,6 +43,8 @@ export function DashboardDialogs() {
   switch (dialog) {
     case undefined:
       return null;
+    case 'reset':
+      return <ResetDashboardDialog close={closeDialog} />;
     case 'catalog':
       return (
         <Dialog
@@ -54,12 +59,6 @@ export function DashboardDialogs() {
       return (
         <Dialog close={closeDialog} title="Новая группа">
           <GroupForm items={layouts} onCreate={addGroup} />
-        </Dialog>
-      );
-    case 'grid':
-      return (
-        <Dialog close={closeDialog} title="Настройки сетки">
-          <GridSettings />
         </Dialog>
       );
     case 'settings':

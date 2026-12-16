@@ -4,9 +4,11 @@ import type { Page } from 'playwright-core';
 import {
   afterPaint,
   cardGeometry,
+  closeGridSettings,
   drag,
   fixture,
   openApp,
+  openGroupedDemo,
 } from './fixtures.ts';
 
 test('selector drag keeps controls clickable and matches the padded grid and pixel ratio', async (t) => {
@@ -21,10 +23,10 @@ test('selector drag keeps controls clickable and matches the padded grid and pix
   const box = await container.boundingBox();
   assert.ok(box);
   assert.deepEqual(await grid.boundingBox(), {
+    height: 435,
+    width: 430,
     x: box.x + 25,
     y: box.y + 15,
-    width: 430,
-    height: 435,
   });
   assert.deepEqual(await background.boundingBox(), await grid.boundingBox());
   assert.equal(
@@ -62,10 +64,10 @@ test('selector drag keeps controls clickable and matches the padded grid and pix
   await afterPaint(page);
   assert.deepEqual(await cardGeometry(tile), [1, 1, 2, 4]);
   assert.deepEqual(await tile.boundingBox(), {
+    height: 215,
+    width: 210,
     x: box.x + 135,
     y: box.y + 70,
-    width: 210,
-    height: 215,
   });
   const resize = tile.locator('[data-resize="e"]');
   await resize.press('Enter');
@@ -119,7 +121,7 @@ test('a responsive grid keeps edits when only its container changes width', asyn
 
 for (const mode of ['pointer', 'keyboard']) {
   test(`${mode} swaps both finance metrics with the wide chart in a full group`, async (t) => {
-    const page = await openApp(t, 'dist', '/?example=groups', {
+    const page = await openGroupedDemo(t, {
       viewport: { height: 900, width: 1360 },
     });
     const group = page.locator('[data-board-group="finance"]');
@@ -170,6 +172,7 @@ for (const mode of ['pointer', 'keyboard']) {
     await page.getByRole('button', { name: 'Повторить' }).click();
     await checkLayout(true);
     await page.reload();
+    await closeGridSettings(page);
     await checkLayout(true);
   });
 }

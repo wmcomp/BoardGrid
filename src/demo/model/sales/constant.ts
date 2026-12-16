@@ -20,7 +20,7 @@ export const sources = ['Сайт', 'Маркетплейсы', 'Соцсети'
 export const salesByPeriod = {
   7: {
     categoryShares: [38, 26, 16, 11, 9],
-    conversion: { delta: -0.8, value: '3,58 %' },
+    conversion: { delta: -0.8 },
     current: [64, 91, 86, 114, 93, 113, 134],
     growth: 8.7,
     orderGrowth: 4.3,
@@ -28,10 +28,11 @@ export const salesByPeriod = {
     previous: [71, 82, 96, 87, 95, 110, 98],
     revenue: 694820,
     sourceShares: [42, 31, 18, 9],
+    visits: 9944,
   },
   30: {
     categoryShares: [34, 25, 20, 13, 8],
-    conversion: { delta: -1.6, value: '3,42 %' },
+    conversion: { delta: -1.6 },
     current: [
       49, 59, 61, 80, 75, 66, 80, 95, 92, 81, 74, 78, 97, 115, 105, 94, 94, 104,
       131, 124, 104, 92, 101, 123, 133, 119, 109, 126, 142, 151,
@@ -45,10 +46,11 @@ export const salesByPeriod = {
     ],
     revenue: 2845600,
     sourceShares: [46, 28, 16, 10],
+    visits: 43333,
   },
   90: {
     categoryShares: [30, 28, 23, 11, 8],
-    conversion: { delta: -2.4, value: '3,36 %' },
+    conversion: { delta: -2.4 },
     current: [
       61, 70, 73, 66, 81, 72, 83, 112, 113, 87, 89, 104, 96, 110, 139, 120, 99,
       91, 111, 121, 121, 102, 111, 134, 147, 110, 102, 117, 132, 145,
@@ -62,5 +64,6 @@ export const salesByPeriod = {
     ],
     revenue: 8389400,
     sourceShares: [48, 26, 14, 12],
+    visits: 127024,
   },
 };

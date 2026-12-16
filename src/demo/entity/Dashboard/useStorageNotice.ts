@@ -22,11 +22,13 @@ export function useStorageNotice() {
     };
 
     // Keep both the header and focused controls clear of a wrapping message.
+    let height = 0;
     const resize = () => {
-      root.style.setProperty(
-        '--storage-notice-height',
-        `${notice.offsetHeight}px`,
-      );
+      // The initial observer callback can otherwise bring the previous action
+      // back into view while a newly added virtual card is still mounting.
+      if (notice.offsetHeight === height) return;
+      height = notice.offsetHeight;
+      root.style.setProperty('--storage-notice-height', `${height}px`);
       revealFocus();
     };
     resize();

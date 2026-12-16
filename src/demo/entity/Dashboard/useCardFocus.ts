@@ -45,6 +45,9 @@ export function useCardFocus(
     }
     const root = canvas.current;
     if (!root || !id) return;
+    const viewport = root.closest<HTMLElement>(
+      '[data-virtual-board][data-contained]',
+    );
 
     const focus = () => {
       const actions =
@@ -53,11 +56,12 @@ export function useCardFocus(
         (button) => button.dataset.cardAction === id,
       );
       if (!target) return false;
-      target
-        .closest('[data-board-card]')
-        ?.scrollIntoView?.({ block: 'nearest' });
-      // The card can be taller than the viewport. Keep its controls in view.
-      target.focus();
+      target.focus({ preventScroll: true });
+      const card = target.closest<HTMLElement>('[data-board-card]');
+      // Keep the action visible when its card is taller than the scrollport.
+      if (card && (!viewport || card.offsetHeight <= viewport.clientHeight))
+        card.scrollIntoView?.({ block: 'nearest' });
+      target.scrollIntoView?.({ block: 'nearest' });
       return true;
     };
     if (focus() || !virtualize) return;
@@ -73,9 +77,21 @@ export function useCardFocus(
     });
     observer.observe(root, { childList: true, subtree: true });
     const row = getDisplayRow(layouts, collapsedGroups, owner.y);
-    window.scrollBy({
-      top: root.getBoundingClientRect().top + row * (rowHeight + gap) - gap,
-    });
+    const top = row * (rowHeight + gap) - gap;
+    if (viewport) {
+      viewport.scrollTop = top;
+      // Offscreen scrollports mount no rows. Let any save notice finish
+      // positioning the dialog opener before revealing the scrollport.
+      const frame = requestAnimationFrame(() => {
+        if (document.activeElement === active)
+          viewport.scrollIntoView?.({ block: 'nearest' });
+      });
+      return () => {
+        cancelAnimationFrame(frame);
+        observer.disconnect();
+      };
+    }
+    window.scrollBy({ top: root.getBoundingClientRect().top + top });
     return () => observer.disconnect();
   }, [collapsedGroups, editedId, gap, layouts, virtualize]);
 

@@ -1,9 +1,8 @@
 import { createLayout } from '../../../components/BoardGrid';
+import { defaultGrid, gridKeys } from '../grid';
 import { group, widget } from './cards';
 import {
-  defaultGrid,
   desktopCols,
-  gridKeys,
   kinds,
   maxNameLength,
   periods,
@@ -11,7 +10,7 @@ import {
   storageKey,
 } from './constant';
 import { example } from './examples/constant';
-import { collapseRows, compactLayout, position } from './layout';
+import { applyPolicy, compactLayout, position } from './layout';
 import type { Card, Dashboard, Position, Widget } from './types';
 
 function validName(name: unknown): name is string {
@@ -59,7 +58,13 @@ function restoreCard(item: Card, ids: Set<string>, nested = false): Card {
         item.compact === undefined ? undefined : storedPosition(item.compact),
     };
   }
-  if (!payload || !kinds.includes(payload.kind) || !validName(payload.name)) {
+  if (
+    !payload ||
+    !kinds.includes(payload.kind) ||
+    !validName(payload.name) ||
+    (payload.sample !== undefined &&
+      (!Number.isSafeInteger(payload.sample) || payload.sample < 1))
+  ) {
     throw new RangeError('Invalid widget');
   }
   return {
@@ -72,18 +77,60 @@ function restoreCard(item: Card, ids: Set<string>, nested = false): Card {
           : storedPosition(payload.compact),
       kind: payload.kind,
       name: payload.name,
+      sample: payload.sample,
     },
   };
 }
 
 function restoreGrid(saved: Record<string, unknown>): Dashboard['grid'] {
   const grid = { ...defaultGrid };
+  const { verticalCompact, preventCollision } = saved;
+  if (
+    (verticalCompact !== undefined && typeof verticalCompact !== 'boolean') ||
+    (preventCollision !== undefined && typeof preventCollision !== 'boolean')
+  )
+    throw new RangeError('Invalid saved grid option');
+  // The original format required verticalCompact but added preventCollision later.
+  if (saved.packing === undefined && verticalCompact !== undefined) {
+    saved = {
+      collision: preventCollision ? 'prevent' : 'push',
+      packing: verticalCompact ? 'vertical' : 'none',
+      ...saved,
+    };
+  }
   for (const key of gridKeys) {
     const value = saved[key];
     if (value === undefined && !requiredGridKeys.includes(key)) continue;
-    if (typeof value !== 'boolean')
-      throw new RangeError('Invalid saved grid option');
-    grid[key] = value;
+    switch (key) {
+      case 'packing':
+        if (
+          value !== 'none' &&
+          value !== 'vertical' &&
+          value !== 'horizontal' &&
+          value !== 'wrap'
+        )
+          throw new RangeError('Invalid saved packing');
+        grid[key] = value;
+        break;
+      case 'collision':
+        if (value !== 'push' && value !== 'prevent' && value !== 'overlap')
+          throw new RangeError('Invalid saved collision policy');
+        grid[key] = value;
+        break;
+      case 'overscan':
+        if (
+          typeof value !== 'number' ||
+          !Number.isSafeInteger(value) ||
+          value < 0
+        )
+          throw new RangeError('Invalid saved overscan');
+        grid[key] = value;
+        break;
+      default:
+        if (typeof value !== 'boolean')
+          throw new RangeError('Invalid saved grid option');
+        grid[key] = value;
+    }
   }
   return grid;
 }
@@ -93,56 +140,49 @@ type DashboardRead = {
   dashboard: Dashboard;
 };
 
-export function readDashboard(
-  key = storageKey,
-  fallback = example,
-): DashboardRead {
+export function readDashboard(): DashboardRead {
   try {
-    const raw = localStorage.getItem(key);
-    if (raw === null) return { dashboard: fallback, status: 'missing' };
+    const raw = localStorage.getItem(storageKey);
+    if (raw === null) return { dashboard: example, status: 'missing' };
     const {
       title,
       days,
       items,
-      grid: savedGrid = fallback.grid,
+      grid: savedGrid = example.grid,
     } = JSON.parse(raw);
     if (!validName(title) || !periods.includes(days) || !Array.isArray(items))
-      return { dashboard: fallback, status: 'error' };
+      return { dashboard: example, status: 'error' };
     const grid = restoreGrid(savedGrid);
     const ids = new Set<string>();
     const cards = items.map((item) => restoreCard(item, ids));
-    const restored = grid.verticalCompact
-      ? collapseRows(cards)
-      : createLayout<Widget>(cards, { cols: desktopCols });
-    if (!grid.verticalCompact) compactLayout(restored);
+    const desktop = createLayout<Widget>(cards, {
+      allowOverlap: grid.collision === 'overlap',
+      cols: desktopCols,
+    });
+    const restored = applyPolicy(desktop, grid, grid);
+    // Unpacked layouts still need their saved compact positions checked.
+    if (restored === desktop) compactLayout(restored, grid);
     return {
       dashboard: { days, grid, items: restored, title },
       status: 'restored',
     };
   } catch {
-    return { dashboard: fallback, status: 'error' };
+    return { dashboard: example, status: 'error' };
   }
 }
 
-export function removeDashboards(keys: string[]): string[] {
-  const removed: string[] = [];
-  for (const key of keys) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      break;
-    }
-    removed.push(key);
-  }
-  return removed;
-}
-
-export function writeDashboard(
-  dashboard: Dashboard,
-  key = storageKey,
-): boolean {
+export function removeDashboard(): boolean {
   try {
-    localStorage.setItem(key, JSON.stringify(dashboard));
+    localStorage.removeItem(storageKey);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function writeDashboard(dashboard: Dashboard): boolean {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(dashboard));
     return true;
   } catch {
     return false;

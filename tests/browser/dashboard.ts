@@ -5,36 +5,46 @@ import {
   afterPaint,
   cardGeometry,
   checkDemoTarget,
+  closeGridSettings,
   drag,
   openApp,
   openDemo,
+  openGridSettings,
+  openGroupedDemo,
+  tabToButton,
 } from './fixtures.ts';
 
-test('the demo loads and switches examples under the GitHub Pages project path', async (t) => {
+test('old example URLs under the GitHub Pages project path open one saved dashboard', async (t) => {
   const page = await openApp(t, 'dist', '/BoardGrid/');
   const dashboard = page.url();
-  const preset = page.getByRole('banner').getByLabel('Пресет');
-  const finance = page.getByRole('heading', { name: 'Финансы' });
+  const period = page.getByLabel('Период');
   assert.ok(await page.evaluate(() => document.styleSheets.length > 0));
-  await preset.selectOption({ label: 'С группами' });
-  await page.waitForURL(`${dashboard}?example=groups`);
-  await page.reload();
-  await finance.waitFor();
-  await preset.selectOption({ label: 'Стандартный' });
-  await page.waitForURL(dashboard);
-  await finance.waitFor({ state: 'detached' });
-  await page.goBack();
-  await finance.waitFor();
-  await page.goForward();
-  await finance.waitFor({ state: 'detached' });
-  assert.equal(await preset.inputValue(), storageKey);
+  await period.selectOption('7');
+  await page.waitForFunction(
+    (key) => localStorage.getItem(key) !== null,
+    storageKey,
+  );
+  for (const legacy of ['groups', 'features', 'virtual']) {
+    await page.goto(`${dashboard}?example=${legacy}#summary`);
+    assert.equal(await period.inputValue(), '7');
+    assert.equal(await page.locator('[data-board-card]').count(), 8);
+    assert.equal(await page.getByLabel('Пресет').count(), 0);
+    assert.equal(await page.locator('[data-board-group]').count(), 0);
+    assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), [
+      storageKey,
+    ]);
+  }
 });
 
 for (const width of [1360, 375]) {
   test(`collapsing groups removes only fully vacated rows at ${width}px`, async (t) => {
-    const page = await openApp(t, 'dist', '/?example=groups', {
+    const page = await openGroupedDemo(t, {
       viewport: { height: 900, width },
     });
+    const read = () =>
+      page.evaluate((key) => localStorage.getItem(key), storageKey);
+    const saved = await read();
+    assert.ok(saved);
     const button = (name: string) => page.getByRole('button', { name });
     const stacked = width === 375;
     if (stacked) await button('Просмотр').click();
@@ -69,24 +79,25 @@ for (const width of [1360, 375]) {
     await button('Развернуть группу «Заказы и каналы»').click();
     assert.equal(await top(), initial);
     assert.equal(await height(), full);
-    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    assert.equal(await read(), saved);
     if (!stacked) assert.ok(await button('Отменить').isDisabled());
   });
 }
 
 test('the auto-placement setting controls drops onto an occupied group', async (t) => {
-  const page = await openApp(t, 'dist', '/?example=groups', {
+  const page = await openGroupedDemo(t, {
     viewport: { height: 900, width: 1360 },
   });
   const target = page.locator('[data-board-grid="finance"]');
   const orders = page.getByRole('button', { name: 'Переместить «Заказы»' });
   const toggle = async () => {
-    await page.getByRole('button', { name: 'Настройки сетки' }).click();
-    await page.getByLabel('Авторазмещение при переносе').click();
-    await page.getByRole('button', { name: 'Применить' }).click();
+    const panel = await openGridSettings(page);
+    await panel.getByLabel('Авторазмещение при переносе').click();
+    await closeGridSettings(page);
   };
   await toggle();
   await page.reload();
+  await closeGridSettings(page);
   await orders.dragTo(target);
   assert.equal(await target.locator('[data-board-card="orders"]').count(), 0);
   await toggle();
@@ -103,9 +114,9 @@ test('a wide chart fits the same group from either layout with resize handles hi
     .getByRole('dialog')
     .getByRole('button', { name: 'Создать группу' })
     .click();
-  await button('Настройки сетки').click();
-  await page.getByLabel('Изменение размера').uncheck();
-  await button('Применить').click();
+  const panel = await openGridSettings(page);
+  await panel.getByLabel('Изменение размера').uncheck();
+  await closeGridSettings(page);
 
   const chart = page.locator('[data-board-card="dynamic"]');
   const grouped = page.locator(
@@ -127,32 +138,218 @@ test('a wide chart fits the same group from either layout with resize handles hi
   }
 });
 
-test('the header fits narrow screens and keyboard deletion returns to grid settings', async (t) => {
+for (const width of [375, 990, 1360]) {
+  test(`settings start expanded without taking focus and reopen after collapse at ${width}px`, async (t) => {
+    const page = await openDemo(t, { viewport: { height: 760, width } });
+    const name = 'Настройки сетки';
+    const toggle = page.getByRole('button', { exact: true, name });
+    const panel = page.getByRole('complementary', { name });
+    const checkInitial = async () => {
+      await panel.waitFor();
+      await afterPaint(page);
+      assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+      assert.ok(
+        await page.evaluate(() => document.activeElement === document.body),
+      );
+      await checkDemoTarget(
+        panel.getByRole('button', { name: 'Свернуть настройки сетки' }),
+      );
+    };
+    await checkInitial();
+    await closeGridSettings(page);
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.ok(await toggle.evaluate((el) => el === document.activeElement));
+    await toggle.press('Enter');
+    await panel.waitFor();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(await panel.evaluate((el) => el === document.activeElement));
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    assert.ok(
+      await toggle.evaluate((el) => el.getBoundingClientRect().bottom < 0),
+    );
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'hidden' });
+    assert.ok(await toggle.evaluate((el) => el === document.activeElement));
+    await checkDemoTarget(toggle);
+    await page.reload();
+    await checkInitial();
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+  });
+}
+
+test('Tab reveals the whole catalog button on narrow boards with settings open', async (t) => {
+  const page = await openDemo(t, { viewport: { height: 680, width: 375 } });
+  await page.getByRole('button', { exact: true, name: 'Каталог' }).click();
+  const strip = page.locator('.catalog-items');
+  const buttons = strip.getByRole('button');
+  const count = await buttons.count();
+  for (const width of [375, 1100]) {
+    await page.setViewportSize({ height: 680, width });
+    await afterPaint(page);
+    await buttons.first().focus();
+    for (let i = 1; i < count; i++) {
+      await tabToButton(page);
+      const button = buttons.nth(i);
+      assert.ok(
+        await button.evaluate((el) => {
+          const strip = el.parentElement?.getBoundingClientRect();
+          const { left, right } = el.getBoundingClientRect();
+          return (
+            document.activeElement === el &&
+            strip &&
+            left >= strip.left &&
+            right <= strip.right
+          );
+        }),
+      );
+    }
+  }
+});
+
+test('undo and redo keep keyboard focus visible as the navigation bar comes and goes', async (t) => {
+  const page = await openDemo(t, { viewport: { height: 667, width: 375 } });
+  await page.getByLabel('Фоновая сетка').check();
+  await page.getByLabel('Виртуализация').check();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await afterPaint(page);
+  const undo = page.getByRole('button', { exact: true, name: 'Отменить' });
+  const redo = page.getByRole('button', { exact: true, name: 'Повторить' });
+  for (const [button, next] of [
+    [undo, undo],
+    [undo, redo],
+    [redo, redo],
+    [redo, undo],
+  ]) {
+    await button.press('Enter');
+    await afterPaint(page);
+    assert.ok(await next.evaluate((el) => el === document.activeElement));
+    await checkDemoTarget(next);
+  }
+});
+
+test('settings reject small fractions even when the browser accepts the number step', async (t) => {
   const page = await openDemo(t);
-  const settings = page.getByRole('button', { name: 'Настройки сетки' });
+  const panel = await openGridSettings(page);
+  await panel.getByLabel('Виртуализация').check();
+  const overscan = panel.getByLabel('Запас строк');
+  await overscan.fill('0.00000001');
+  assert.equal(await overscan.getAttribute('aria-invalid'), 'true');
+  await overscan.blur();
+  assert.equal(await overscan.inputValue(), '2');
+  const groups = panel.getByLabel('Добавить групп');
+  const size = panel.getByLabel('Виджетов в группе');
+  const add = panel.getByRole('button', { name: 'Добавить группы' });
+  await groups.fill('1.00000001');
+  assert.ok(await add.isDisabled());
+  await groups.fill('2');
+  await size.fill('1.00000001');
+  assert.ok(await add.isDisabled());
+  await size.fill('1');
+  assert.ok(await add.isEnabled());
+  await page.getByRole('button', { name: 'Отменить' }).click();
+  assert.ok(!(await panel.getByLabel('Виртуализация').isChecked()));
+});
+
+test('adding groups from a short settings panel returns focus to a visible field', async (t) => {
+  const page = await openDemo(t, { viewport: { height: 375, width: 760 } });
+  const panel = await openGridSettings(page);
+  const groups = panel.getByLabel('Добавить групп');
+  await groups.fill('1');
+  await panel.getByLabel('Виджетов в группе').fill('1');
+  await panel.getByRole('button', { name: 'Добавить группы' }).press('Enter');
+  assert.equal(await groups.inputValue(), '0');
+  assert.ok(await groups.evaluate((el) => el === document.activeElement));
+  await checkDemoTarget(groups);
+});
+
+test('the settings panel stays open while the dashboard undoes each live change separately', async (t) => {
+  const page = await openDemo(t, { viewport: { height: 900, width: 1360 } });
+  const panel = await openGridSettings(page);
+  const button = (name: string) =>
+    page.getByRole('button', { exact: true, name });
+  const transform = panel.getByLabel('Позиционирование через transform');
+  const resize = panel.getByLabel('Изменение размера');
+  const board = page.locator('[data-board-grid=""]');
+  const handles = board.locator('[data-resize]');
+  assert.equal(await page.getByRole('dialog').count(), 0);
+  await transform.check();
+  assert.equal(await board.getAttribute('data-board-position'), 'transform');
+  await resize.uncheck();
+  assert.equal(await handles.count(), 0);
+
+  await button('Просмотр').click();
+  assert.ok(await resize.isDisabled());
+  const packing = panel.getByLabel('Уплотнение');
+  const collision = panel.getByLabel('При столкновении');
+  assert.ok(await packing.isDisabled());
+  assert.ok(await collision.isDisabled());
+  assert.ok(await transform.isEnabled());
+  assert.ok(
+    await panel
+      .getByRole('button', { name: 'Сгруппировать виджеты' })
+      .isDisabled(),
+  );
+  await button('Редактировать').click();
+  assert.ok(await packing.isEnabled());
+  assert.ok(await collision.isEnabled());
+  await button('Отменить').click();
+  assert.ok(await resize.isChecked());
+  assert.equal(await handles.count(), 8);
+  assert.ok(await transform.isChecked());
+  await button('Отменить').click();
+  assert.ok(!(await transform.isChecked()));
+  assert.equal(await board.getAttribute('data-board-position'), null);
+  assert.ok(await button('Отменить').isDisabled());
+  await button('Повторить').click();
+  assert.ok(await transform.isChecked());
+  await button('Настройки сетки').click();
+  await panel.waitFor({ state: 'hidden' });
+  assert.equal(
+    await button('Настройки сетки').getAttribute('aria-expanded'),
+    'false',
+  );
+});
+
+test('the header fits narrow screens and a keyboard reset returns to grid settings', async (t) => {
+  const page = await openDemo(t);
+  const settings = page.getByRole('button', {
+    exact: true,
+    name: 'Настройки сетки',
+  });
+  const panel = page.getByRole('complementary', { name: 'Настройки сетки' });
   for (const width of [1101, 761, 375, 320]) {
     await page.setViewportSize({ height: 660, width });
-    await checkDemoTarget(page.getByLabel('Пресет'));
+    await checkDemoTarget(page.getByRole('button', { name: 'Каталог' }));
     await checkDemoTarget(settings);
     await checkDemoTarget(page.getByRole('button', { name: 'Просмотр' }));
   }
   await page.getByLabel('Период').selectOption('7');
-  await settings.press('Enter');
-  const clear = page.getByRole('button', { name: 'Удалить сохранения' });
-  await clear.press('Enter');
+  const reset = panel.getByRole('button', { name: 'Сброс дашборда' });
+  const dialog = page.getByRole('dialog', { name: 'Сбросить дашборд?' });
+  await reset.press('Enter');
+  await dialog.waitFor();
   await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
   assert.ok(
-    await clear.evaluate((button) => button === document.activeElement),
+    await reset.evaluate((button) => button === document.activeElement),
   );
-  await clear.press('Enter');
-  await page
-    .getByRole('button', { exact: true, name: 'Удалить' })
+  assert.equal(await page.getByLabel('Период').inputValue(), '7');
+  await reset.press('Enter');
+  await dialog
+    .getByRole('button', { exact: true, name: 'Сбросить' })
     .press('Enter');
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  await dialog.waitFor({ state: 'detached' });
+  assert.ok(
+    await reset.evaluate((button) => button === document.activeElement),
+  );
+  assert.equal(await settings.getAttribute('aria-expanded'), 'true');
+  assert.equal(await page.getByLabel('Период').inputValue(), '30');
+  await page.keyboard.press('Escape');
+  await panel.waitFor({ state: 'hidden' });
+  assert.equal(await settings.getAttribute('aria-expanded'), 'false');
   assert.ok(
     await settings.evaluate((button) => button === document.activeElement),
   );
-  assert.equal(await page.getByLabel('Период').inputValue(), '30');
   await page.reload();
   await settings.waitFor();
   assert.equal(
@@ -188,6 +385,7 @@ test('touch keeps the selected revenue value visible until the next selection or
     isMobile: true,
     viewport: { height: 660, width: 375 },
   });
+  await closeGridSettings(page);
   const plot = page.getByRole('slider', { name: 'Выручка по датам' });
   const tip = page.locator('.revenue-tip');
   const box = await plot.boundingBox();
@@ -258,7 +456,7 @@ for (const [trigger, action] of [
       });
     const focused = await current();
     assert.ok(focused.visible && focused.id && !ids.includes(focused.id));
-    await page.keyboard.press('Tab');
+    await tabToButton(page);
     assert.deepEqual(await current(), focused);
   });
 }
@@ -279,7 +477,7 @@ test('closing settings restores keyboard focus to the widget trigger', async (t)
     assert.ok(
       await trigger.evaluate((button) => button === document.activeElement),
     );
-    await page.keyboard.press('Tab');
+    await tabToButton(page);
     const next =
       action === 'Закрепить'
         ? page.getByRole('button', { name: 'Переместить «Средний чек»' })
@@ -292,6 +490,7 @@ test('closing settings restores keyboard focus to the widget trigger', async (t)
 
 test('pointer cancellation, keyboard move and undo preserve a pinned neighbor', async (t) => {
   const page = await openDemo(t);
+  await closeGridSettings(page);
   const revenue = page.getByRole('button', { name: 'Переместить «Выручка»' });
   const undo = page.getByRole('button', { name: 'Отменить' });
   await revenue.hover();
@@ -314,12 +513,14 @@ test('pointer cancellation, keyboard move and undo preserve a pinned neighbor', 
   await page.getByRole('button', { name: 'Удалить виджет' }).click();
   assert.deepEqual(await orders.boundingBox(), original);
   await page.reload();
+  await closeGridSettings(page);
   assert.deepEqual(await orders.boundingBox(), original);
 });
 
 for (const action of ['Escape', 'Закрепить']) {
   test(`${action} reveals the focused opener after a width change`, async (t) => {
     const page = await openDemo(t);
+    await closeGridSettings(page);
     await page.setViewportSize({ height: 840, width: 1300 });
     const opener = page.getByRole('button', {
       name: 'Настроить «Последние заказы»',
@@ -339,7 +540,7 @@ for (const action of ['Escape', 'Закрепить']) {
 }
 
 test('auto-growing a group by pointer previews the whole board and commits one undo step', async (t) => {
-  const page = await openApp(t, 'dist', '/?example=groups', {
+  const page = await openGroupedDemo(t, {
     viewport: { height: 950, width: 1360 },
   });
   const card = (id: string) => page.locator(`[data-board-card="${id}"]`);
@@ -362,9 +563,9 @@ test('auto-growing a group by pointer previews the whole board and commits one u
   await drag(page, handle, 0, step);
   await page.mouse.up();
   await check(0);
-  await page.getByRole('button', { name: 'Настройки сетки' }).click();
-  await page.getByLabel('Автоматически увеличивать высоту групп').check();
-  await page.getByRole('button', { name: 'Применить' }).click();
+  const panel = await openGridSettings(page);
+  await panel.getByLabel('Автоматически увеличивать высоту групп').check();
+  await closeGridSettings(page);
 
   await drag(page, handle, 0, step, 5);
   await check(1);
@@ -390,26 +591,26 @@ test('auto-growing a group by pointer previews the whole board and commits one u
   await check(0);
   await page.getByRole('button', { name: 'Повторить' }).click();
   await page.reload();
+  await closeGridSettings(page);
   await check(1);
 });
 
 test('dashboard options persist and focus follows a new card outside the virtual window', async (t) => {
   const page = await openDemo(t, { viewport: { height: 725, width: 375 } });
-  const settings = page.getByRole('button', { name: 'Настройки сетки' });
-  const prevent = page.getByRole('checkbox', { name: 'Запретить пересечения' });
-  const virtual = page.getByRole('checkbox', { name: 'Виртуализация' });
-  await settings.click();
-  assert.equal(await prevent.isChecked(), false);
+  const panel = await openGridSettings(page);
+  const collision = panel.getByRole('combobox', { name: 'При столкновении' });
+  const virtual = panel.getByRole('checkbox', { name: 'Виртуализация' });
+  assert.equal(await collision.inputValue(), 'push');
   assert.equal(await virtual.isChecked(), false);
-  await prevent.check();
+  await collision.selectOption('prevent');
   await virtual.check();
-  await page.getByRole('button', { name: 'Применить' }).click();
+  await page.locator('[data-virtual-board]').waitFor();
+  await closeGridSettings(page);
   await page.reload();
-  await settings.click();
+  await openGridSettings(page);
   assert.ok(await virtual.isChecked());
-  assert.ok(await prevent.isChecked());
-  await page.keyboard.press('Escape');
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+  assert.equal(await collision.inputValue(), 'prevent');
+  await closeGridSettings(page);
   assert.ok((await page.locator('[data-board-card]').count()) < 8);
   const revenue = page.locator('[data-board-card="revenue"]');
   await revenue.locator('[data-board-drag]').press('Enter');

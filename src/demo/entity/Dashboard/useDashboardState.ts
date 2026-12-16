@@ -6,66 +6,60 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useContainerWidth } from '../../../components/ResponsiveBoardGrid';
 import {
   addWidget,
+  applyPolicy,
   type Card,
-  collapseRows,
   compactCols,
   compactLayout,
   createDropCheck,
   createGroup,
   type Dashboard,
   desktopCols,
+  example,
+  groupWidgets,
   history,
   type Kind,
   newId,
   type Period,
   readDashboard,
-  removeDashboards,
+  removeDashboard,
   saveCompact,
   saveDesktop,
   writeDashboard,
 } from '../../model/dashboard';
-import { compactGap, desktopGap } from './constant';
+import { compactGap, desktopGap, minDesktopWidth } from './constant';
 import { useCardFocus } from './useCardFocus';
 import { useCompactViewport } from './useCompactViewport';
 
-export type DashboardConfig = {
-  storageKey: string;
-  initial: Dashboard;
-  presets: readonly { storageKey: string; label: string }[];
+type Dialog = 'catalog' | 'reset' | 'group' | 'settings' | { cardId: string };
+
+export type CatalogFeedback = {
+  keyboard: boolean;
+  text: string;
+  detail?: string;
 };
 
-type Dialog = 'catalog' | 'grid' | 'group' | 'settings' | { cardId: string };
-
-export type DashboardDraft = ReturnType<typeof readDashboard> & {
-  baseline: Dashboard;
-  saveFailed: boolean;
-};
-
-export function useDashboardState(
-  config: DashboardConfig,
-  drafts: Map<string, DashboardDraft>,
-) {
-  const { initial, storageKey } = config;
-  const [loaded] = useState(() => {
-    const draft = drafts.get(storageKey);
-    if (draft) return draft;
-    const saved = readDashboard(storageKey, initial);
-    return { ...saved, baseline: saved.dashboard, saveFailed: false };
-  });
+export function useDashboardState() {
+  const feedback = useRef<((value: CatalogFeedback) => void) | null>(null);
+  const [editing, setEditing] = useState(true);
+  const [loaded] = useState(() => readDashboard());
   const [{ past, current, future }, change] = useReducer(history, {
     current: loaded.dashboard,
     future: [],
     past: [],
   });
   const { items, grid } = current;
-  const compact = useCompactViewport();
+  const { containerRef, width } = useContainerWidth();
+  const compact =
+    useCompactViewport() || (width > 0 && width < minDesktopWidth);
   const layouts = useMemo(
-    () => (compact ? compactLayout(items) : items),
-    [compact, items],
+    () => (compact ? compactLayout(items, grid) : items),
+    [compact, items, grid],
   );
   const [dialog, openDialog] = useState<Dialog>();
+  const [resetCount, setResetCount] = useState(0);
   const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const gap = compact ? compactGap : desktopGap;
   const { canvas, scrollTarget } = useCardFocus(
@@ -77,86 +71,63 @@ export function useDashboardState(
   );
   const [storageStatus, setStorageStatus] = useState(loaded.status);
   const needsReset = storageStatus === 'error';
-  const [saveFailed, setSaveFailed] = useState(loaded.saveFailed);
-  // An untouched preset should not create a save, even after deletion.
-  const baseline = useRef(loaded.baseline);
-
-  const keepDraft = useCallback(
-    (failed: boolean) => {
-      drafts.set(storageKey, {
-        baseline: baseline.current,
-        dashboard: current,
-        saveFailed: failed,
-        status: storageStatus,
-      });
-    },
-    [current, drafts, storageKey, storageStatus],
-  );
-
+  const [saveFailed, setSaveFailed] = useState(false);
+  const baseline = useRef(loaded.dashboard);
   const save = useCallback(() => {
-    if (!writeDashboard(current, storageKey)) {
-      keepDraft(true);
+    if (!writeDashboard(current)) {
       setSaveFailed(true);
       return false;
     }
-    drafts.delete(storageKey);
     baseline.current = current;
     setStorageStatus('restored');
     setSaveFailed(false);
     return true;
-  }, [current, drafts, keepDraft, storageKey]);
+  }, [current]);
 
   useEffect(() => {
-    // Returning to a draft must neither retry a write nor replace unreadable data.
-    if (drafts.get(storageKey)?.dashboard === current) return;
-    if (current === baseline.current) {
-      drafts.delete(storageKey);
-      setSaveFailed(false);
-    } else if (needsReset) keepDraft(saveFailed);
-    else save();
-  }, [current, drafts, keepDraft, needsReset, save, saveFailed, storageKey]);
+    // Never overwrite an unreadable record until the user chooses to replace it.
+    if (current === baseline.current) setSaveFailed(false);
+    else if (!needsReset) save();
+  }, [current, needsReset, save]);
 
   function closeDialog() {
     openDialog(undefined);
   }
 
-  function deleteSaves(all: boolean): 'success' | 'partial' | 'error' {
-    // Delete the visible preset last so a failed deletion leaves it usable.
-    const others = all
-      ? config.presets
-          .map((preset) => preset.storageKey)
-          .filter((key) => key !== storageKey)
-      : [];
-    const removed = removeDashboards([...others, storageKey]);
-    for (const key of removed) drafts.delete(key);
-    if (!removed.includes(storageKey))
-      return removed.length ? 'partial' : 'error';
-    baseline.current = initial;
+  function resetDashboard() {
+    if (!removeDashboard()) return false;
+    baseline.current = example;
     setStorageStatus('missing');
     setSaveFailed(false);
     setCollapsedGroups([]);
-    change({ reset: initial });
+    setResetCount((count) => count + 1);
+    change({ reset: example });
     closeDialog();
-    return 'success';
+    return true;
   }
 
   function commit(next: Dashboard, scrollTo?: string) {
     scrollTarget.current = scrollTo;
-    const pack =
-      next.grid.verticalCompact &&
-      (!grid.verticalCompact || next.items !== items);
-    change(pack ? { ...next, items: collapseRows(next.items) } : next);
+    const updateLayout =
+      next.items !== items ||
+      next.grid.packing !== grid.packing ||
+      next.grid.collision !== grid.collision;
+    change(
+      updateLayout
+        ? { ...next, items: applyPolicy(next.items, next.grid, grid) }
+        : next,
+    );
     closeDialog();
   }
 
   const saveLayout = compact ? saveCompact : saveDesktop;
   const canDrop = useMemo(
-    () => createDropCheck(items, compact),
-    [items, compact],
+    () => createDropCheck(items, compact, grid),
+    [items, compact, grid],
   );
 
   function commitLayout(next: Card[], scrollTo?: string) {
-    const updated = saveLayout(items, next);
+    const updated = saveLayout(items, next, grid);
     if (updated === items) return;
     // A menu transfer should reveal the moved widget before restoring focus.
     if (scrollTo && collapsedGroups.length) {
@@ -171,21 +142,24 @@ export function useDashboardState(
 
   function add(kind: Kind, original?: Card) {
     const id = newId();
-    const next = addWidget(
-      items,
-      id,
-      kind,
-      original,
-      grid.preventCollision,
-      compact,
-    );
+    const next = addWidget(items, id, kind, original, grid, compact);
     commit({ ...current, items: next }, id);
   }
 
   function addGroup(title: string, selected: ReadonlySet<string>) {
     const id = newId();
-    const next = createGroup(items, id, title, selected);
-    commit({ ...current, items: saveDesktop(items, next) }, id);
+    const next = createGroup(items, id, title, selected, grid);
+    commit({ ...current, items: saveDesktop(items, next, grid) }, id);
+  }
+
+  function groupExisting() {
+    // A new topic can reuse the ID of a group removed by ungrouping or undo.
+    // Keep existing groups collapsed, but always reveal newly grouped widgets.
+    if (collapsedGroups.length) {
+      const existing = new Set(items.map((item) => item.i));
+      setCollapsedGroups(collapsedGroups.filter((id) => existing.has(id)));
+    }
+    commit({ ...current, items: groupWidgets(items, grid) });
   }
 
   return {
@@ -200,20 +174,26 @@ export function useDashboardState(
     cols: compact ? compactCols : desktopCols,
     commit,
     commitLayout,
-    config,
+    containerRef,
     current,
-    deleteSaves,
     dialog,
+    editing,
+    feedback,
     gap,
+    groupExisting,
     hasSave: storageStatus === 'restored',
     layouts,
     needsReset,
     openDialog,
     redo: () => change('redo'),
+    resetCount,
+    resetDashboard,
     save,
     saveFailed,
     setCollapsedGroups,
+    setEditing,
     setPeriod: (days: Period) => change({ ...current, days }),
     undo: () => change('undo'),
+    width,
   };
 }

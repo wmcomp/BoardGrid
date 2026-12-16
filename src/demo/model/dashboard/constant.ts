@@ -1,15 +1,23 @@
+import type { GridSettings } from '../grid';
+
 export const catalog = {
   average: 'Средний чек',
   categories: 'Продажи по категориям',
   conversion: 'Конверсия',
+  customers: 'Покупатели',
+  delivered: 'Доставлено',
   dynamic: 'Динамика выручки',
   orders: 'Заказы',
+  pending: 'В пути',
+  products: 'Товары',
   recent: 'Последние заказы',
+  returns: 'Возвраты',
   revenue: 'Выручка',
   sources: 'Источники заказов',
+  visits: 'Посетители',
 };
 
-export const kinds: (keyof typeof catalog)[] = [
+export const initialKinds: (keyof typeof catalog)[] = [
   'revenue',
   'orders',
   'average',
@@ -19,23 +27,45 @@ export const kinds: (keyof typeof catalog)[] = [
   'recent',
   'categories',
 ];
+export const kinds = Object.keys(catalog) as (keyof typeof catalog)[];
+export const metricKinds = [
+  'revenue',
+  'orders',
+  'average',
+  'visits',
+  'conversion',
+  'customers',
+  'products',
+  'delivered',
+  'pending',
+  'returns',
+] as const;
+export const groupTopics = [
+  { id: 'finance', kinds: ['revenue', 'average', 'dynamic'], title: 'Финансы' },
+  {
+    id: 'channels',
+    kinds: [
+      'orders',
+      'conversion',
+      'sources',
+      'visits',
+      'customers',
+      'products',
+      'delivered',
+      'pending',
+      'returns',
+    ],
+    title: 'Заказы и каналы',
+  },
+] as const;
+export const catalogSelector = '[data-catalog-kind]';
 export const storageKey = 'board-grid.dashboard.v1';
-export const defaultGrid = {
-  autoGrowGroups: false,
-  autoPlaceOnDrop: true,
-  preventCollision: false,
-  resizable: true,
-  verticalCompact: false,
-  virtualize: false,
-};
-export const gridKeys = Object.keys(
-  defaultGrid,
-) as (keyof typeof defaultGrid)[];
-// All later options can be missing from older saves.
-export const requiredGridKeys: (keyof typeof defaultGrid)[] = [
+// Older saves use verticalCompact and preventCollision for the last two.
+export const requiredGridKeys: (keyof GridSettings)[] = [
   'autoPlaceOnDrop',
   'resizable',
-  'verticalCompact',
+  'packing',
+  'collision',
 ];
 export const maxNameLength = 64;
 export const periods = [7, 30, 90] as const;

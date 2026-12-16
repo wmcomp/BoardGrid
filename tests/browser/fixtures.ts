@@ -18,6 +18,7 @@ import {
 } from 'playwright-core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { storageKey } from './constant.ts';
 
 let browser: Browser;
 export const fixture = mkdtempSync(join(tmpdir(), 'board-grid-browser-'));
@@ -123,6 +124,16 @@ export async function afterPaint(page: Page) {
   );
 }
 
+export function tabToButton(page: Page, backwards = false) {
+  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+  const option =
+    process.platform === 'darwin' &&
+    process.env.BOARD_GRID_BROWSER === 'webkit';
+  return page.keyboard.press(
+    `${option ? 'Alt+' : ''}${backwards ? 'Shift+' : ''}Tab`,
+  );
+}
+
 export async function cardGeometry(tile: Locator) {
   return tile.evaluate((element) =>
     ['position-x', 'position-y', 'width', 'height'].map((key) =>
@@ -158,6 +169,42 @@ export async function openDemo(
 ) {
   const page = await openApp(t, 'dist', '/', options);
   await page.locator('output.save-state').waitFor({ state: 'attached' });
+  return page;
+}
+
+export async function openGridSettings(page: Page) {
+  const name = 'Настройки сетки';
+  const toggle = page.getByRole('button', { exact: true, name });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false')
+    await toggle.click();
+  const panel = page.getByRole('complementary', { name });
+  await panel.waitFor();
+  assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  return panel;
+}
+
+export async function closeGridSettings(page: Page) {
+  const panel = page.getByRole('complementary', { name: 'Настройки сетки' });
+  await panel.getByRole('button', { name: 'Свернуть настройки сетки' }).click();
+  await panel.waitFor({ state: 'hidden' });
+  await afterPaint(page);
+}
+
+export async function openGroupedDemo(
+  t: TestContext,
+  options?: BrowserContextOptions,
+) {
+  const page = await openDemo(t, options);
+  const panel = await openGridSettings(page);
+  await panel.getByRole('button', { name: 'Сгруппировать виджеты' }).click();
+  await page.waitForFunction(
+    (key) => localStorage.getItem(key) !== null,
+    storageKey,
+  );
+  // Open the saved layout with clean history for gesture and undo tests.
+  await page.reload();
+  await closeGridSettings(page);
+  await page.locator('[data-board-group="finance"]').waitFor();
   return page;
 }
 

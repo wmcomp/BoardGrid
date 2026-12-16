@@ -1,14 +1,10 @@
 import type { ReactNode } from 'react';
-import { Icon } from '../Icon';
-import type { DemoNavigation } from './types';
 
 export function DemoHeader({
-  navigation,
   settings,
   children,
   notice,
 }: {
-  navigation: DemoNavigation;
   settings?: ReactNode;
   children: ReactNode;
   notice?: ReactNode;
@@ -25,27 +21,7 @@ export function DemoHeader({
           </svg>
           BoardGrid
         </div>
-        <div className="grid-tools">
-          <label className="btn select-control preset">
-            <Icon name={navigation.grouped ? 'folder' : 'board'} size={17} />
-            <select
-              aria-label="Пресет"
-              onChange={(event) =>
-                navigation.onChange(event.currentTarget.value)
-              }
-              ref={navigation.selectRef}
-              value={navigation.value}
-            >
-              {navigation.options.map(({ label, value }) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <Icon name="down" size={15} />
-          </label>
-          {settings}
-        </div>
+        <div className="grid-tools">{settings}</div>
         <div className="tools">{children}</div>
       </div>
       {notice}

@@ -15,10 +15,12 @@ export function GridOption({
 }) {
   const descriptionId = useId();
   return (
-    <label className="grid-option">
+    <label className="grid-option" title={description}>
       <span>
         <strong>{label}</strong>
-        <span id={descriptionId}>{description}</span>
+        <span className="visually-hidden" id={descriptionId}>
+          {description}
+        </span>
       </span>
       <input
         aria-describedby={descriptionId}

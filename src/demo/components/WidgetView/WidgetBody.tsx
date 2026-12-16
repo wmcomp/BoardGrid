@@ -9,9 +9,11 @@ import { SourcesChart } from './SourcesChart';
 export const WidgetBody = memo(function WidgetBody({
   kind,
   days,
+  sample,
 }: {
   kind: Kind;
   days: Period;
+  sample?: number;
 }) {
   switch (kind) {
     case 'dynamic':
@@ -23,6 +25,6 @@ export const WidgetBody = memo(function WidgetBody({
     case 'categories':
       return <Categories days={days} />;
     default:
-      return <Metric days={days} kind={kind} />;
+      return <Metric days={days} kind={kind} sample={sample} />;
   }
 });

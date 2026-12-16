@@ -1,4 +1,5 @@
-import { gridKeys, historyLimit } from './constant';
+import { gridKeys } from '../grid';
+import { historyLimit } from './constant';
 import { compactLayout } from './layout';
 import type { Card, Dashboard, History } from './types';
 
@@ -23,6 +24,7 @@ function sameCards(a: Card[], b: Card[]): boolean {
         sameName(item.title, other.title) &&
         sameName(item.payload?.name, other.payload?.name) &&
         item.payload?.kind === other.payload?.kind &&
+        item.payload?.sample === other.payload?.sample &&
         (item.children
           ? !!other.children && sameCards(item.children, other.children)
           : !other.children)
@@ -43,7 +45,7 @@ export function sameDashboard(a: Dashboard, b: Dashboard) {
   if (a.items === b.items) return true;
   return (
     sameCards(a.items, b.items) &&
-    sameCards(compactLayout(a.items), compactLayout(b.items))
+    sameCards(compactLayout(a.items, a.grid), compactLayout(b.items, b.grid))
   );
 }
 

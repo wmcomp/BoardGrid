@@ -12,7 +12,6 @@ import {
   compactLayout,
   example,
   group,
-  groupedExample,
   readDashboard,
   storageKey,
   type Widget,
@@ -20,6 +19,7 @@ import {
   writeDashboard,
 } from '../src/demo/model/dashboard';
 import { DemoRouter } from '../src/demo/route';
+import { groupedExample } from './constant';
 
 const media = Object.assign(new window.EventTarget(), { matches: true });
 
@@ -105,6 +105,38 @@ test('move destinations distinguish same-named groups at both widths', () => {
     { children: [], i: 'first' },
     { children: [{ i: 'orders' }], i: 'second' },
   ]);
+});
+
+test('stacked widgets and groups with matching names are numbered only at matching positions', () => {
+  const items = createLayout<Widget>(
+    [
+      { ...group('a', 'Отчёты'), x: 0, y: 0 },
+      { ...group('b', 'Отчёты'), x: 0, y: 0 },
+      { ...widget('orders', 'first'), x: 6, y: 0 },
+      { ...widget('orders', 'second'), x: 6, y: 0 },
+      { ...widget('orders', 'third'), x: 9, y: 0 },
+      widget('revenue', 'revenue'),
+    ],
+    { allowOverlap: true, cols: 12 },
+  );
+  writeDashboard({
+    ...example,
+    grid: { ...example.grid, collision: 'overlap' },
+    items,
+  });
+  resizeViewport(false);
+  render(<DemoRouter />);
+  click('Создать группу');
+  const form = within(screen.getByRole('dialog'));
+  const choice = (suffix: string) =>
+    form.getByRole('checkbox', { name: `Заказы · ${suffix}` });
+  expect(choice('столбец 7, строка 1 · №1')).toHaveAttribute('value', 'first');
+  expect(choice('столбец 7, строка 1 · №2')).toHaveAttribute('value', 'second');
+  expect(choice('столбец 10, строка 1')).toHaveAttribute('value', 'third');
+  click('Закрыть');
+  click('Настроить «Выручка»');
+  click('В группу «Отчёты» · столбец 1, строка 1 · №2');
+  expect(readDashboard().dashboard.items[1].children?.[0].i).toBe('revenue');
 });
 
 test('collapse survives a width change and a menu transfer reveals the destination', () => {
@@ -252,11 +284,74 @@ function writeOffsetGroup(pinned = false) {
   writeDashboard({ ...example, items });
 }
 
-function toggleGridOption(name: string) {
-  click('Настройки сетки');
-  fireEvent.click(screen.getByRole('checkbox', { name }));
-  click('Применить');
+function gridSettings() {
+  return within(screen.getByRole('complementary', { name: 'Настройки сетки' }));
 }
+
+function toggleGridOption(name: string) {
+  fireEvent.click(gridSettings().getByRole('checkbox', { name }));
+}
+
+function selectGridOption(name: string, value: string) {
+  fireEvent.change(gridSettings().getByRole('combobox', { name }), {
+    target: { value },
+  });
+}
+
+test('space taken by the sidebar can switch layouts without changing the saved board', () => {
+  media.matches = false;
+  const width = rs
+    .spyOn(Element.prototype, 'clientWidth', 'get')
+    .mockReturnValue(1200);
+  const write = rs.spyOn(Storage.prototype, 'setItem');
+  render(<DemoRouter />);
+  const columns = () =>
+    document
+      .querySelector<HTMLElement>('[data-board-grid=""]')
+      ?.style.getPropertyValue('--board-columns');
+  width.mockReturnValue(760);
+  fireEvent.resize(window);
+  expect(columns()).toBe('2');
+  click('Свернуть настройки сетки');
+  width.mockReturnValue(1200);
+  fireEvent.resize(window);
+  expect(columns()).toBe('12');
+  click('Настройки сетки');
+  width.mockReturnValue(760);
+  fireEvent.resize(window);
+  expect(columns()).toBe('2');
+  expect(write).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+});
+
+test('the open settings panel follows layout changes, preview and undo at either width', () => {
+  render(<DemoRouter />);
+  const panel = gridSettings();
+  const resize = panel.getByRole('checkbox', { name: 'Изменение размера' });
+  const handles = () =>
+    screen.queryAllByRole('button', { name: /^Изменить размер/ });
+  expect(handles()).toHaveLength(example.items.length);
+  fireEvent.click(resize);
+  expect(handles()).toHaveLength(0);
+  resizeViewport(false);
+  expect(resize).toBeVisible();
+  expect(resize).not.toBeChecked();
+  expect(handles()).toHaveLength(0);
+  click('Просмотр');
+  expect(
+    panel.getByRole('checkbox', { name: 'Только просмотр' }),
+  ).toBeChecked();
+  expect(resize).toBeDisabled();
+  click('Редактировать');
+  expect(resize).toBeEnabled();
+  click('Отменить');
+  expect(resize).toBeChecked();
+  expect(handles()).toHaveLength(example.items.length);
+  resizeViewport(true);
+  click('Повторить');
+  expect(resize).not.toBeChecked();
+  expect(handles()).toHaveLength(0);
+});
 
 test('collision prevention blocks swaps and resizing into another card after reload', () => {
   const items = createLayout<Widget>([
@@ -265,7 +360,7 @@ test('collision prevention blocks swaps and resizing into another card after rel
   ]);
   writeDashboard({ ...example, items });
   const page = render(<DemoRouter />);
-  toggleGridOption('Запретить пересечения');
+  selectGridOption('При столкновении', 'prevent');
   page.unmount();
   render(<DemoRouter />);
   function step(name: string) {
@@ -281,7 +376,7 @@ test('collision prevention blocks swaps and resizing into another card after rel
     { w: 1, x: 0 },
     { w: 1, x: 1 },
   ]);
-  toggleGridOption('Запретить пересечения');
+  selectGridOption('При столкновении', 'push');
   step(move);
   expect(compactLayout(readDashboard().dashboard.items)).toMatchObject([
     { w: 1, x: 1 },
@@ -306,7 +401,7 @@ test('menu moves and copies respect collision prevention when a group needs more
   click('Настроить «Выручка»');
   expect(destination()).toBeEnabled();
   click('Закрыть');
-  toggleGridOption('Запретить пересечения');
+  selectGridOption('При столкновении', 'prevent');
   click('Настроить «Выручка»');
   expect(destination()).toBeDisabled();
   click('Закрыть');
@@ -356,7 +451,7 @@ test('a compact copy uses visible group collisions and preserves both widget siz
     expect(status).toBe('restored');
     return dashboard.items;
   };
-  toggleGridOption('Запретить пересечения');
+  selectGridOption('При столкновении', 'prevent');
   const blocked = duplicate();
   expect(compactLayout(blocked)).toMatchObject([
     { children: [{ i: 'orders' }], h: 3, i: 'section', y: 0 },
@@ -365,7 +460,7 @@ test('a compact copy uses visible group collisions and preserves both widget siz
   ]);
   expect(blocked[2]).toMatchObject({ h: 2, w: 3 });
   click('Отменить');
-  toggleGridOption('Запретить пересечения');
+  selectGridOption('При столкновении', 'push');
   const accepted = duplicate();
   expect(compactLayout(accepted)).toMatchObject([
     {
@@ -487,7 +582,7 @@ test('vertical compaction closes gaps above and inside groups on both layouts in
     });
   }
   checkPositions(false);
-  toggleGridOption('Вертикальное схлопывание');
+  selectGridOption('Уплотнение', 'vertical');
   checkPositions(true);
   click('Отменить');
   checkPositions(false);
@@ -495,8 +590,7 @@ test('vertical compaction closes gaps above and inside groups on both layouts in
   page.unmount();
   render(<DemoRouter />);
   checkPositions(true);
-  click('Настройки сетки');
-  expect(screen.getByLabelText('Вертикальное схлопывание')).toBeChecked();
+  expect(screen.getByLabelText('Уплотнение')).toHaveValue('vertical');
 });
 
 test('resizing can be re-enabled for a group and its child after a compact move', () => {
@@ -504,7 +598,7 @@ test('resizing can be re-enabled for a group and its child after a compact move'
   const page = render(<DemoRouter />);
   const handles = () =>
     screen.queryAllByRole('button', { name: /^Изменить размер/ });
-  expect(handles()).toHaveLength(2);
+  expect(handles()).toHaveLength(3); // Two group handles and one widget handle.
   toggleGridOption('Изменение размера');
   expect(handles()).toHaveLength(0);
   page.unmount();
@@ -519,7 +613,7 @@ test('resizing can be re-enabled for a group and its child after a compact move'
   ).toMatchObject([{ i: 'orders', x: 0 }]);
   expect(handles()).toHaveLength(0);
   toggleGridOption('Изменение размера');
-  expect(handles()).toHaveLength(2);
+  expect(handles()).toHaveLength(3);
 });
 
 test('ungrouping on mobile keeps both pinned offsets through undo, redo and reload', () => {
@@ -589,7 +683,7 @@ test('menu moves can reuse the vacated rows when vertical compaction is enabled'
     screen.getByRole('button', { name: /В группу «Отчёты»/ }),
   ).toBeDisabled();
   click('Закрыть');
-  toggleGridOption('Вертикальное схлопывание');
+  selectGridOption('Уплотнение', 'vertical');
   click('Настроить «Динамика выручки»');
   click('В группу «Отчёты»');
   expect(compactLayout(readDashboard().dashboard.items)).toMatchObject([
@@ -688,7 +782,9 @@ test('moving restored IDs with quotes or backslashes scrolls to the exact card',
   Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
     configurable: true,
     value(this: HTMLElement) {
-      scrolled = this.dataset.boardCard;
+      // A short viewport can reveal the action inside the card separately.
+      scrolled =
+        this.closest<HTMLElement>('[data-board-card]')?.dataset.boardCard;
     },
   });
   try {
@@ -702,6 +798,7 @@ test('moving restored IDs with quotes or backslashes scrolls to the exact card',
       click('Настроить «Заказы»');
       click('В группу «Секция»');
       expect(scrolled).toBe(id);
+      expect(document.activeElement).toHaveAttribute('data-card-action', id);
       expect(readDashboard().dashboard.items).toMatchObject([
         { children: [{ i: id }], i: 'section' },
       ]);

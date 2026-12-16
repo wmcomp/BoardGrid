@@ -1,5 +1,9 @@
 import { afterEach, expect, rs, test } from '@rstest/core';
-import { createLayout, transferItem } from '../src/components/BoardGrid';
+import {
+  createLayout,
+  transferItem,
+  updateLayout,
+} from '../src/components/BoardGrid';
 import {
   addWidget,
   availableForGroup,
@@ -9,7 +13,7 @@ import {
   createGroup,
   example,
   group,
-  groupedExample,
+  groupWidgets,
   readDashboard,
   saveCompact,
   saveDesktop,
@@ -20,6 +24,7 @@ import {
   widgetDestinations,
   writeDashboard,
 } from '../src/demo/model/dashboard';
+import { groupedExample } from './constant';
 
 afterEach(() => localStorage.removeItem(storageKey));
 
@@ -61,6 +66,42 @@ test('creating a group moves only selected, movable widgets', () => {
   ]);
   expect(grouped[3].children).toMatchObject([{ i: 'chart', w: 6, x: 0, y: 0 }]);
   expect(items[2].w).toBe(7);
+});
+
+test('automatic grouping retains custom compact sizes and assigns local coordinates', () => {
+  const compact = compactLayout(example.items);
+  const resized = updateLayout(compact, 'revenue', 1, 1, { cols: 2 }, 'se');
+  const items = saveCompact(example.items, resized);
+  const grouped = reload(groupWidgets(items, example.grid));
+  const finance = grouped.find((item) => item.i === 'finance');
+  expect(finance?.children?.[0]).toMatchObject({ h: 2, i: 'revenue', w: 3 });
+  const small = compactLayout(grouped).find((item) => item.i === 'finance');
+  expect(small?.children).toMatchObject([
+    { h: 3, i: 'revenue', w: 2, x: 0, y: 0 },
+    { i: 'average', y: 3 },
+    { i: 'dynamic', y: 5 },
+  ]);
+});
+
+test('automatic grouping fills the row only for charts at their default width', () => {
+  const widths = (items: Card[]) =>
+    items.flatMap((group) =>
+      (group.children ?? [])
+        .filter((child) => child.i === 'dynamic' || child.i === 'sources')
+        .map((child) => child.w),
+    );
+  expect(widths(groupedExample.items)).toEqual([6, 6]);
+  const first = updateLayout(
+    example.items,
+    'sources',
+    -1,
+    0,
+    { cols: 12 },
+    'se',
+  );
+  const resized = updateLayout(first, 'dynamic', -2, 0, { cols: 12 }, 'se');
+  const grouped = groupWidgets(resized, example.grid);
+  expect(widths(reload(grouped))).toEqual([5, 4]);
 });
 
 test('duplicating a widget preserves its custom name, size and parent group', () => {
@@ -292,7 +333,12 @@ test('rejects an overflowing saved compact group and still sizes legacy groups',
   });
   expect(readDashboard().status).toBe('restored');
 
-  writeDashboard(groupedExample);
+  localStorage.setItem(
+    storageKey,
+    JSON.stringify(groupedExample, (key, value) =>
+      key === 'compact' ? undefined : value,
+    ),
+  );
   const legacy = readDashboard();
   expect(legacy.status).toBe('restored');
   expect(compactLayout(legacy.dashboard.items)[0]).toMatchObject({
@@ -318,7 +364,7 @@ test('the menu checks only pinned destinations against the other layout', () => 
     { ...group('free', 'Свободная'), static: true },
   ]);
   const canDrop = rs.fn(createDropCheck(items, false));
-  const choices = widgetDestinations(items, moving[0], 12, canDrop, false);
+  const choices = widgetDestinations(items, moving[0], 12, canDrop);
   expect(canDrop).toHaveBeenCalledTimes(2);
   expect(choices.filter(({ disabled }) => disabled)).toMatchObject([
     { target: { i: 'full' } },

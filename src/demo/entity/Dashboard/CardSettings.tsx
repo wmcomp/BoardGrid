@@ -68,10 +68,9 @@ export function CardSettings({ card }: { card: Card }) {
           canDrop={canDrop}
           card={card}
           cols={cols}
+          grid={current.grid}
           items={layouts}
           onMove={(next) => commitLayout(next, card.i)}
-          preventCollision={current.grid.preventCollision}
-          verticalCompact={current.grid.verticalCompact}
         />
       )}
     </>
