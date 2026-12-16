@@ -141,6 +141,35 @@ function mockTabFrame(view: Window & typeof globalThis) {
   };
 }
 
+test('Tab reveals a newly mounted input only if native focus left it offscreen', () => {
+  const runFrames = mockTabFrame(window);
+  render(
+    <BoardGrid
+      layouts={cards}
+      renderItem={({ i }) => <input aria-label={i} />}
+      virtualize={{ overscan: 0 }}
+    />,
+  );
+  const first = screen.getByLabelText('0');
+  first.focus();
+  for (const state of ['offscreen', 'visible', 'redirected']) {
+    expect(screen.queryByLabelText('1')).toBeNull();
+    expect(fireEvent.keyDown(first, { key: 'Tab' })).toBe(true);
+    const next = screen.getByLabelText('1');
+    const scroll = rs.fn();
+    next.scrollIntoView = scroll;
+    rs.spyOn(next, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(0, state === 'visible' ? 10 : window.innerHeight, 120, 24),
+    );
+    // jsdom does not perform the browser's default Tab action.
+    act(() => next.focus());
+    if (state === 'redirected') act(() => first.focus());
+    runFrames();
+    expect(scroll).toHaveBeenCalledTimes(state === 'offscreen' ? 1 : 0);
+    act(() => first.focus());
+  }
+});
+
 test('a pending Tab search survives an equivalent parent render', () => {
   const runFrames = mockTabFrame(window);
   const board = () => (

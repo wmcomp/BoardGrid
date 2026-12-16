@@ -99,10 +99,24 @@ function navigation(doc: Document) {
       if (job.done) return firstRadio?.target;
     };
 
-    // Let the browser handle ordinary Tab, including nested controls and
-    // scrolling. Never synchronously render an unbounded number of widgets.
+    // Let the browser choose the next control, including nested controls.
+    // Never synchronously render an unbounded number of widgets.
     for (let i = 0; i < 2 && !job.done; i++) {
-      if (probe()) return;
+      const target = probe();
+      if (!target) continue;
+      // WebKit can focus a newly mounted input without revealing it. Give
+      // native Tab a frame to scroll and respect any intervening focus change.
+      view.requestAnimationFrame(() => {
+        if (
+          event.defaultPrevented ||
+          deepestFocus(doc.activeElement) !== target
+        )
+          return;
+        const { top, bottom } = target.getBoundingClientRect();
+        if (top < 0 || bottom > view.innerHeight)
+          target.scrollIntoView({ block: 'center', inline: 'nearest' });
+      });
+      return;
     }
     if (job.done) {
       clear();
