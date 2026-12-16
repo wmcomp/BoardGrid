@@ -1,5 +1,5 @@
 import type { Interaction } from './context.js';
-import { type BoardInteractionEvent, itemAt } from './events.js';
+import type { BoardInteractionEvent } from './events.js';
 import { type ProjectedChange, tryGroupGrowth } from './groupMove.js';
 import {
   calculateLayout,
@@ -7,10 +7,10 @@ import {
   sharesColumns,
   sharesRows,
 } from './layout.js';
+import { findGrid, itemAt, rebuildLayout, sameGeometry } from './layoutTree.js';
 import { surfaceCellSize } from './measures.js';
 import type { prepareDrop } from './pointerDrop.js';
-import { type Surface, sameGeometry } from './surface.js';
-import { replace } from './transfer.js';
+import type { Surface } from './surface.js';
 import type { LayoutItem, ResizeHandle } from './types.js';
 
 type Phase = 'start' | 'update' | 'stop';
@@ -130,6 +130,14 @@ export function beginGesture<T extends object>(
     );
   }
 
+  function editedLayout(surface: Surface<T>, next: LayoutItem<T>[]) {
+    if (preview.current.grown) return preview.current.grown;
+    if (!surface.path.length) return next;
+    const root = surface.board.items;
+    const nested = findGrid(root, surface.path);
+    return nested ? rebuildLayout(nested.parent, next) : root;
+  }
+
   function notify(
     phase: Phase,
     next?: LayoutItem<T>[],
@@ -161,9 +169,7 @@ export function beginGesture<T extends object>(
         : (next?.[index] ?? initialItem),
       layouts:
         transfer?.layouts ??
-        (next && next !== items
-          ? (preview.current.grown ?? replace(board.items, path, next))
-          : board.items),
+        (next && next !== items ? editedLayout(grid, next) : board.items),
       mode,
       path,
     };
@@ -238,10 +244,7 @@ export function beginGesture<T extends object>(
     }
     const current = state.grid;
     if (!sameGeometry(next, current.items))
-      current.board.onChange?.(
-        preview.current.grown ??
-          replace(current.board.items, current.path, next),
-      );
+      current.board.onChange?.(editedLayout(current, next));
   }
   const cancel = () => finish();
   // Removing a focused custom handle need not fire blur or lostpointercapture.

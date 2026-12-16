@@ -144,6 +144,27 @@ test('reserves a clamped pin displaced by another pin before placing movable car
   }
 });
 
+test('displaced pins start at their own row unless a row limit requires a full search', () => {
+  const movable = { ...card, y: 2 };
+  const moved = { ...card, i: 'moved', isDraggable: false, x: 5, y: 2 };
+  const fixed = { ...card, i: 'fixed', static: true, x: 1, y: 2 };
+  const options = {
+    ...sizes,
+    layouts: { desktop: [movable, moved, fixed] },
+    width: 300,
+  };
+  expect(createResponsiveLayout(options).layout).toEqual([
+    { ...movable, y: 3 },
+    { ...moved, x: 0 },
+    fixed,
+  ]);
+  expect(createResponsiveLayout({ ...options, rows: 3 }).layout).toEqual([
+    movable,
+    { ...moved, x: 0, y: 0 },
+    fixed,
+  ]);
+});
+
 test('keeps a fitting pin when a full-width row leaves room for the other pin below it', () => {
   const moved = { ...card, h: 2, i: 'moved', static: true, x: 4, y: 1 };
   const pin = { ...moved, i: 'pin', x: 1 };
@@ -935,8 +956,8 @@ test('an estimate that exhausts rows does not prevent the first automatic measur
     cols: { normal: 4 },
     layouts: {
       normal: [
-        { i: 'video', w: 4, aspectRatio: { pixels: 1 } },
-        { i: 'footer', w: 4, h: 1 },
+        { aspectRatio: { pixels: 1 }, i: 'video', w: 4 },
+        { h: 1, i: 'footer', w: 4 },
       ],
     },
     rowHeight: 200,

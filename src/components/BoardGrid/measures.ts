@@ -1,5 +1,5 @@
-import type { Surface } from './interaction.js';
 import { countRows } from './layout.js';
+import type { Surface } from './surface.js';
 
 export function rowStep(
   height: number,
@@ -46,10 +46,11 @@ export function measures<T extends object>(element: Element, grid: Surface<T>) {
 export function surfaceCellSize<T extends object>(
   element: Element | null,
   grid: Surface<T>,
+  cells?: ReturnType<typeof measures>,
 ) {
   const fallback = grid.board.options.cellSize;
   if (!element || (!grid.path.length && fallback)) return fallback;
-  const { gapX, gapY, unitX, unitY } = measures(element, grid);
+  const { gapX, gapY, unitX, unitY } = cells ?? measures(element, grid);
   const scale = grid.board.transformScale;
   const width = unitX / scale - gapX;
   const height = unitY / scale - gapY;
@@ -57,12 +58,11 @@ export function surfaceCellSize<T extends object>(
 }
 
 export function dropPosition<T extends object>(
-  element: Element,
+  { rect, unitX, unitY }: ReturnType<typeof measures>,
   grid: Surface<T>,
   point: { clientX: number; clientY: number },
   item: { w: number; h: number },
 ) {
-  const { rect, unitX, unitY } = measures(element, grid);
   if (!unitX || !unitY) return;
   const offset = (point.clientY - rect.top) / unitY;
   const row = Math.round(

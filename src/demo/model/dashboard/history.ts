@@ -1,4 +1,4 @@
-import { historyLimit } from './constant';
+import { gridKeys, historyLimit } from './constant';
 import { compactLayout } from './layout';
 import type { Card, Dashboard, History } from './types';
 
@@ -37,12 +37,7 @@ export function sameDashboard(a: Dashboard, b: Dashboard) {
   if (
     a.days !== b.days ||
     !sameName(a.title, b.title) ||
-    a.grid.autoGrowGroups !== b.grid.autoGrowGroups ||
-    a.grid.autoPlaceOnDrop !== b.grid.autoPlaceOnDrop ||
-    a.grid.preventCollision !== b.grid.preventCollision ||
-    a.grid.resizable !== b.grid.resizable ||
-    a.grid.verticalCompact !== b.grid.verticalCompact ||
-    a.grid.virtualize !== b.grid.virtualize
+    gridKeys.some((key) => a.grid[key] !== b.grid[key])
   )
     return false;
   if (a.items === b.items) return true;

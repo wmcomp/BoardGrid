@@ -2,18 +2,13 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { autoScroll } from './autoScroll.js';
 import { clickTolerance } from './constant.js';
 import { projectRows } from './displayRows.js';
-import { itemAt } from './events.js';
+import { hasReceiverBelow, watchReceiver } from './dropTarget.js';
 import { beginGesture, type GestureState } from './gesture.js';
 import { countRows, getCompactType } from './layout.js';
+import { groupAt, sameGeometry } from './layoutTree.js';
 import { measures } from './measures.js';
 import { holdGutterWidth } from './observeWidth.js';
-import {
-  dropGrid,
-  hasReceiverBelow,
-  prepareDrop,
-  watchReceiver,
-} from './pointerDrop.js';
-import { sameGeometry } from './surface.js';
+import { dropGrid, prepareDrop } from './pointerDrop.js';
 import type { LayoutItem, ResizeHandle } from './types.js';
 
 // Keep the previous pointer position at the same fractional cell when a
@@ -143,8 +138,7 @@ export function startPointer<T extends object>(
       if (rows !== undefined) {
         // The group just grew or returned to its original dimensions. Rebase
         // subsequent pointer deltas on the actual cell size after layout.
-        const group =
-          grown && itemAt(grown, path.slice(0, -1), path[path.length - 1]);
+        const group = grown && groupAt(grown, path);
         cells = measures(element, {
           ...grid,
           cols: group?.w ?? grid.cols,

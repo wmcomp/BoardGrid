@@ -1,10 +1,10 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { groupGridSelector } from './constant.js';
-import { type DropContext, itemAt } from './events.js';
-import type { Surface } from './interaction.js';
+import { dropTarget, getSurface } from './dropTarget.js';
+import type { DropContext } from './events.js';
 import { normalizeItem } from './layout.js';
-import { dropPosition, surfaceCellSize } from './measures.js';
-import { planTransfer } from './transfer.js';
+import { itemAt } from './layoutTree.js';
+import type { Surface } from './surface.js';
 import type { LayoutItem } from './types.js';
 
 type Placeholder<T extends object> = {
@@ -39,10 +39,7 @@ function planDrop<T extends object>(
   // DataTransfer contents implicitly. Only the caller can supply the model.
   const h = size?.h ?? input.h;
   const w = size?.w ?? input.w;
-  const cellSize =
-    typeof input.aspectRatio === 'object'
-      ? surfaceCellSize(element, grid)
-      : undefined;
+  const target = dropTarget(element, grid, point, input.aspectRatio);
   // Only automatic slot widths depend on the destination. A supplied or
   // ratio-derived width is fitted by planTransfer under the drop policy.
   const intrinsicWidth =
@@ -53,7 +50,7 @@ function planDrop<T extends object>(
       { ...input, h, w, x: undefined, y: undefined },
       grid.items.length,
       {
-        cellSize,
+        cellSize: target.cellSize,
         cols: intrinsicWidth ? Number.MAX_SAFE_INTEGER : cols,
         itemsPerRow: path.length ? undefined : board.options.itemsPerRow,
       },
@@ -62,21 +59,8 @@ function planDrop<T extends object>(
     if (error instanceof RangeError) return;
     throw error;
   }
-  const plan = planTransfer(
-    [card],
-    board.items,
-    card.i,
-    {
-      ...board.options,
-      autoPlace: board.autoPlaceOnDrop,
-      to: path,
-    },
-    board.options,
-    true,
-    (fitted) => dropPosition(element, grid, point, fitted),
-    cellSize,
-  );
-  if (!plan || board.canDrop?.(plan.result) === false) return;
+  const plan = target.plan(card);
+  if (!plan) return;
   const item = itemAt(plan.result, path, card.i);
   if (!item) return;
   return { ...context, item, layouts: plan.result };
@@ -86,7 +70,6 @@ function planDrop<T extends object>(
 export function useExternalDrop<T extends object>(
   ref: RefObject<HTMLDivElement | null>,
   grid: Surface<T>,
-  surfaces: WeakMap<Element, unknown>,
 ) {
   const { board, path } = grid;
   const enabled =
@@ -148,8 +131,8 @@ export function useExternalDrop<T extends object>(
         : area;
       if (target !== element) clear();
       if (!root || !element || !root.contains(element)) return;
-      const to = surfaces.get(element) as Surface<T> | undefined;
-      const origin = surfaces.get(root) as Surface<T> | undefined;
+      const to = getSurface<T>(element);
+      const origin = getSurface<T>(root);
       if (!to || to.board !== origin?.board || to.board.layoutKey !== layoutKey)
         return;
       const result = planDrop(element, to, point, event, contact?.source);
@@ -265,6 +248,6 @@ export function useExternalDrop<T extends object>(
       doc.removeEventListener('touchend', touch);
       doc.removeEventListener('touchcancel', cancel);
     };
-  }, [enabled, ref, selector, surfaces, layoutKey]);
+  }, [enabled, ref, selector, layoutKey]);
   return enabled ? preview : undefined;
 }

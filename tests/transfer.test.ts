@@ -5,7 +5,7 @@ import {
   transferItem,
   updateLayout,
 } from '../src/components/BoardGrid';
-import { growGroupForMove } from '../src/components/BoardGrid/transfer';
+import { growGroupForMove } from '../src/components/BoardGrid/groupGrowth';
 
 const metric: LayoutItem = { h: 2, i: 'orders', w: 3, x: 0, y: 0 };
 const group: LayoutItem = {
@@ -552,6 +552,29 @@ test('a transfer to an ancestor preserves the updated branch and other children'
     { i: 'orders', y: 2 },
   ]);
   expect(outer.children[0].children).toEqual([metric]);
+});
+
+test('a nested transfer grows only the destination branch with the matching group ID', () => {
+  const receiver = { ...group, children: [{ ...metric, i: 'existing' }] };
+  const neighbor = { h: 1, i: 'below', w: 1, x: 0, y: 2 };
+  const items = createLayout([
+    { children: [group], h: 2, i: 'source', w: 4 },
+    { children: [receiver, neighbor], h: 5, i: 'target', w: 4 },
+    { children: [group], h: 2, i: 'other', w: 4 },
+  ]);
+  const moved = transferItem(items, metric.i, {
+    autoPlace: true,
+    from: ['source', group.i],
+    to: ['target', group.i],
+  });
+  expect(moved[0].children).toMatchObject([{ children: [] }]);
+  expect(moved[1].children).toMatchObject([
+    { children: [{ i: 'existing' }, { i: metric.i, y: 2 }], h: 4 },
+    { i: 'below', y: 4 },
+  ]);
+  expect(moved[2]).toBe(items[2]);
+  expect(items[0].children?.[0].children).toEqual([metric]);
+  expect(items[1].children).toEqual([receiver, neighbor]);
 });
 
 test('only verticalCompact closes gaps in both groups after a transfer', () => {

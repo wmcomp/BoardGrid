@@ -1,13 +1,13 @@
-import { itemAt } from './events.js';
+import { growGroupForMove } from './groupGrowth.js';
 import {
   calculateLayout,
   countRows,
   getCompactType,
   type LayoutChange,
 } from './layout.js';
+import { groupAt, sameGeometry } from './layoutTree.js';
 import { isWrapCompactor } from './policy.js';
-import { type Surface, sameGeometry } from './surface.js';
-import { growGroupForMove } from './transfer.js';
+import type { Surface } from './surface.js';
 import type { LayoutItem, ResizeHandle } from './types.js';
 
 export type ProjectedChange<T extends object> = LayoutChange<T> & {
@@ -74,7 +74,7 @@ export function tryGroupGrowth<T extends object>(
   for (let pass = 0; pass < 2; pass++) {
     const grown = growGroupForMove(board.items, path, children, board.options);
     if (!grown) return local;
-    const group = itemAt(grown, path.slice(0, -1), path[path.length - 1]);
+    const group = groupAt(grown, path);
     if (!group?.children) return local;
     if (
       (handle ? options.constrainSize : options.constrainPosition) ||

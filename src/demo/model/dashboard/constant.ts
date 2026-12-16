@@ -28,6 +28,15 @@ export const defaultGrid = {
   verticalCompact: false,
   virtualize: false,
 };
+export const gridKeys = Object.keys(
+  defaultGrid,
+) as (keyof typeof defaultGrid)[];
+// All later options can be missing from older saves.
+export const requiredGridKeys: (keyof typeof defaultGrid)[] = [
+  'autoPlaceOnDrop',
+  'resizable',
+  'verticalCompact',
+];
 export const maxNameLength = 64;
 export const periods = [7, 30, 90] as const;
 export const historyLimit = 50;

@@ -1,5 +1,6 @@
 import type { RowProjection } from './displayRows.js';
 import type { BoardDropEvent, BoardEvents, DropConfig } from './events.js';
+import { sameGeometry, samePath } from './layoutTree.js';
 import type { GridCellSize, LayoutInput, LayoutItem } from './types.js';
 import { sameGridOptions, type useGridOptions } from './useGridOptions.js';
 import { type GroupCollapse, sameCollapse } from './useGroupCollapse.js';
@@ -74,29 +75,6 @@ export function sameInputs<T extends object>(
   });
 }
 
-export function sameGeometry<T extends object>(
-  a: LayoutItem<T>[],
-  b: LayoutItem<T>[],
-): boolean {
-  if (a === b) return true;
-  if (a.length !== b.length) return false;
-  return a.every((item, index) => {
-    const other = b[index];
-    if (item === other) return true;
-    return (
-      item.i === other.i &&
-      item.x === other.x &&
-      item.y === other.y &&
-      item.w === other.w &&
-      item.h === other.h &&
-      (item.children === other.children ||
-        (!!item.children &&
-          !!other.children &&
-          sameGeometry(item.children, other.children)))
-    );
-  });
-}
-
 // Compare the whole tree because a new custom compactor can move children
 // without changing the parent rectangle.
 export function compatibleSurface<T extends object>(
@@ -124,8 +102,7 @@ export function compatibleSurface<T extends object>(
     previous.rowHeight === grid.rowHeight &&
     previous.gap[0] === grid.gap[0] &&
     previous.gap[1] === grid.gap[1] &&
-    previous.path.length === grid.path.length &&
-    previous.path.every((part, index) => part === grid.path[index]) &&
+    samePath(previous.path, grid.path) &&
     sameInputs(previous.board.layouts, grid.board.layouts) &&
     sameGeometry(previous.board.items, grid.board.items) &&
     (!grid.path.length || sameGeometry(previous.items, grid.items))

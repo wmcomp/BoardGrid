@@ -52,16 +52,15 @@ export function useResponsiveLayout<T extends object = PropsWithChildren>(
     return (input: readonly LayoutInput<T>[]) => {
       if (cached && sameInputs(cached.source, input)) return cached;
       const build = (size: typeof cellSize) =>
-        materializeLayout(
-          input,
-          sourceCols,
+        materializeLayout(input, {
+          allowOverlap,
+          cellSize: size,
           cols,
           itemsPerRow,
           rows,
-          allowOverlap,
-          size,
+          sourceCols,
           wrap,
-        );
+        });
       try {
         cached = { layout: build(cellSize), provisional: false, source: input };
       } catch (error) {

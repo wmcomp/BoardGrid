@@ -153,8 +153,8 @@ describe('packing', () => {
       compactType: 'vertical',
       position: { x: 0, y: 3 },
     } as const;
-    const source = { cols: 3, compactType: 'horizontal' } as const;
-    const moved = planTransfer(left, right, 'a', options, source);
+    const sourceOptions = { cols: 3, compactType: 'horizontal' } as const;
+    const moved = planTransfer(left, right, 'a', options, { sourceOptions });
     expect(moved?.remaining).toMatchObject([{ i: 'b', x: 0 }]);
     expect(moved?.result).toMatchObject([
       { i: 'c', y: 0 },
@@ -162,8 +162,7 @@ describe('packing', () => {
     ]);
     expect(
       planTransfer(left, right, 'a', options, {
-        ...source,
-        compactor: () => [],
+        sourceOptions: { ...sourceOptions, compactor: () => [] },
       }),
     ).toBeUndefined();
     expect(
@@ -172,7 +171,7 @@ describe('packing', () => {
         right,
         'a',
         { ...options, compactor: () => [] },
-        source,
+        { sourceOptions },
       ),
     ).toBeUndefined();
   });
@@ -288,8 +287,7 @@ describe('collisions', () => {
         items,
         'new',
         { cols: 1, position: { x: 0, y: 0 }, ...policy },
-        {},
-        true,
+        { external: true },
       )?.result;
     expect(insert({ rows: 3 })?.map(({ y }) => y)).toEqual([1, 2, 0]);
     expect(insert({ rows: 2 })).toBeUndefined();
@@ -312,8 +310,7 @@ describe('collisions', () => {
       group,
       'new',
       { autoPlace: true, compactor: (cards) => cards, to: ['g'] },
-      {},
-      true,
+      { external: true },
     );
     expect(intoGroup?.result[0].children?.[2]).toMatchObject({
       i: 'new',

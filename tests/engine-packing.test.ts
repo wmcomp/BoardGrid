@@ -249,8 +249,7 @@ test('a catalog insertion can wrap a displaced chain back into the available row
       ...options,
       position: { x: 1, y: 0 },
     },
-    {},
-    true,
+    { external: true },
   );
   expect(plan?.result).toMatchObject([
     { i: 'a', x: 0, y: 0 },

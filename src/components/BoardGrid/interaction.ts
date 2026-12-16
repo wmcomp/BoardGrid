@@ -8,14 +8,12 @@ import {
 } from 'react';
 import type { Controls } from './context.js';
 import { dragTarget } from './dragTarget.js';
+import { removeSurface, updateSurface } from './dropTarget.js';
 import { useExternalDrop } from './externalDrop.js';
 import type { GestureState, KeyboardListener, Preview } from './gesture.js';
 import { stepKeyboard, toggleKeyboard } from './keyboard.js';
 import { startPointer } from './pointer.js';
-import { cancelIncoming, surfaces, updateSurface } from './pointerDrop.js';
 import { compatibleSurface, type Surface } from './surface.js';
-
-export type { Board, Surface } from './surface.js';
 
 export function useInteraction<T extends object>(
   grid: Surface<T>,
@@ -23,7 +21,7 @@ export function useInteraction<T extends object>(
   onKeyboardEvent?: KeyboardListener<T>,
 ) {
   const ref = useRef<HTMLDivElement>(null);
-  const placeholder = useExternalDrop(ref, grid, surfaces);
+  const placeholder = useExternalDrop(ref, grid);
   const [preview, setPreview] = useState<Preview<T>>();
   const session = useRef<GestureState<T>>({
     grid,
@@ -66,10 +64,7 @@ export function useInteraction<T extends object>(
     const element = ref.current;
     const state = session.current;
     return () => {
-      if (element) {
-        surfaces.delete(element);
-        cancelIncoming(element);
-      }
+      if (element) removeSurface(element);
       state.active?.cancel();
     };
   }, []);

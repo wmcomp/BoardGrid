@@ -3,9 +3,11 @@ import { group, widget } from './cards';
 import {
   defaultGrid,
   desktopCols,
+  gridKeys,
   kinds,
   maxNameLength,
   periods,
+  requiredGridKeys,
   storageKey,
 } from './constant';
 import { example } from './examples/constant';
@@ -74,6 +76,18 @@ function restoreCard(item: Card, ids: Set<string>, nested = false): Card {
   };
 }
 
+function restoreGrid(saved: Record<string, unknown>): Dashboard['grid'] {
+  const grid = { ...defaultGrid };
+  for (const key of gridKeys) {
+    const value = saved[key];
+    if (value === undefined && !requiredGridKeys.includes(key)) continue;
+    if (typeof value !== 'boolean')
+      throw new RangeError('Invalid saved grid option');
+    grid[key] = value;
+  }
+  return grid;
+}
+
 type DashboardRead = {
   status: 'missing' | 'restored' | 'error';
   dashboard: Dashboard;
@@ -86,46 +100,23 @@ export function readDashboard(
   try {
     const raw = localStorage.getItem(key);
     if (raw === null) return { dashboard: fallback, status: 'missing' };
-    const { title, days, items, grid = fallback.grid } = JSON.parse(raw);
+    const {
+      title,
+      days,
+      items,
+      grid: savedGrid = fallback.grid,
+    } = JSON.parse(raw);
     if (!validName(title) || !periods.includes(days) || !Array.isArray(items))
       return { dashboard: fallback, status: 'error' };
-    const {
-      autoGrowGroups = defaultGrid.autoGrowGroups,
-      autoPlaceOnDrop,
-      preventCollision = defaultGrid.preventCollision,
-      resizable,
-      verticalCompact,
-      virtualize = defaultGrid.virtualize,
-    } = grid;
-    if (
-      typeof autoGrowGroups !== 'boolean' ||
-      typeof autoPlaceOnDrop !== 'boolean' ||
-      typeof preventCollision !== 'boolean' ||
-      typeof resizable !== 'boolean' ||
-      typeof verticalCompact !== 'boolean' ||
-      typeof virtualize !== 'boolean'
-    )
-      return { dashboard: fallback, status: 'error' };
+    const grid = restoreGrid(savedGrid);
     const ids = new Set<string>();
     const cards = items.map((item) => restoreCard(item, ids));
-    const restored = verticalCompact
+    const restored = grid.verticalCompact
       ? collapseRows(cards)
       : createLayout<Widget>(cards, { cols: desktopCols });
-    if (!verticalCompact) compactLayout(restored);
+    if (!grid.verticalCompact) compactLayout(restored);
     return {
-      dashboard: {
-        days,
-        grid: {
-          autoGrowGroups,
-          autoPlaceOnDrop,
-          preventCollision,
-          resizable,
-          verticalCompact,
-          virtualize,
-        },
-        items: restored,
-        title,
-      },
+      dashboard: { days, grid, items: restored, title },
       status: 'restored',
     };
   } catch {

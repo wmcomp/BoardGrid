@@ -53,17 +53,3 @@ export type BoardDropEvent<T extends object = PropsWithChildren> =
     item: LayoutItem<T>;
     layouts: LayoutItem<T>[];
   };
-
-export function itemAt<T extends object>(
-  root: LayoutItem<T>[],
-  path: readonly string[],
-  id: string,
-) {
-  let items = root;
-  for (const part of path) {
-    const group = items.find((item) => item.i === part);
-    if (!group?.children) return;
-    items = group.children;
-  }
-  return items.find((item) => item.i === id);
-}

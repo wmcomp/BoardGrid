@@ -227,6 +227,34 @@ test('catalog previews do not edit data, and drop inside a group changes its roo
   expect(items[0].children).toEqual([tile]);
 });
 
+test('pixel-ratio drops share one group measurement per event and remeasure on release', () => {
+  const onDrop = rs.fn();
+  render(
+    <BoardGrid
+      dropConfig={{ item: { aspectRatio: { pixels: 2 }, h: 1, i: 'chart' } }}
+      layouts={[{ children: [], h: 2, i: 'group', w: 4 }]}
+      onChange={rs.fn()}
+      onDrop={onDrop}
+    />,
+  );
+  const group = measure('group');
+  const bounds = rs.mocked(group.getBoundingClientRect);
+  external(group, 'dragover', 300);
+  expect(bounds).toHaveBeenCalledTimes(1);
+  expect(group.querySelector('[data-board-placeholder]')).toHaveStyle({
+    '--board-card-position-x': '2',
+    '--board-card-width': '2',
+  });
+
+  bounds.mockReturnValue(new DOMRect(0, 0, 800, 200));
+  external(group, 'drop', 300);
+  expect(bounds).toHaveBeenCalledTimes(2);
+  expect(onDrop.mock.calls[0][0]).toMatchObject({
+    item: { h: 1, i: 'chart', w: 1, x: 1, y: 0 },
+    path: ['group'],
+  });
+});
+
 test('catalog auto-placement fits widths implied by the final height and aspect ratio', () => {
   const onChange = rs.fn();
   const chart = { aspectRatio: 2, h: 2, i: 'chart' };
