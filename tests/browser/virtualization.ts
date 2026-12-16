@@ -203,36 +203,53 @@ test('a row exactly at the viewport edge mounts on a small shift of a wide grid'
   assert.deepEqual(await mountedRows(page), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
 });
 
-test('a grid follows an ancestor switching between page and local scrolling', async (t) => {
-  const page = await openApp(t, fixture, '?case=virtual&window');
-  const main = page.locator('main');
-  await page.locator('[data-board-card="row-8"]').waitFor();
-  await main.evaluate((node) => {
-    node.style.height = '250px';
-    node.style.overflowY = 'auto';
-  });
-  await page
-    .locator('[data-board-card="row-3"]')
-    .waitFor({ state: 'detached' });
-  assert.deepEqual(await mountedRows(page), [0, 1, 2]);
-  await main.evaluate((node) => node.scrollTo(0, 2000));
-  await page.locator('[data-board-card="row-20"]').waitFor();
-  assert.deepEqual(await mountedRows(page), [20, 21, 22]);
-  // Switch back immediately after a scroll commit, before the browser
-  // has sampled the new edge rows for IntersectionObserver.
-  await afterPaint(page);
-  await main.evaluate((node) => {
-    const observer = new MutationObserver(() => {
-      if (!node.querySelector('[data-board-card="row-40"]')) return;
-      observer.disconnect();
-      node.style.overflowY = 'visible';
+// Cover both overlay scrollbars and scrollbars that narrow the grid.
+for (const scrollbarWidth of [0, 15]) {
+  test(`a grid follows an ancestor switching between page and local scrolling with a ${scrollbarWidth}px scrollbar`, async (t) => {
+    const page = await openApp(t, fixture, '?case=virtual&window');
+    const main = page.locator('main');
+    await page.addStyleTag({
+      content: `main::-webkit-scrollbar { width: ${scrollbarWidth}px }`,
     });
-    observer.observe(node, { childList: true, subtree: true });
-    node.scrollTo(0, 4000);
+    await page.locator('[data-board-card="row-8"]').waitFor();
+    await main.evaluate((node) => {
+      node.style.height = '250px';
+      node.style.overflowY = 'auto';
+    });
+    await page
+      .locator('[data-board-card="row-3"]')
+      .waitFor({ state: 'detached' });
+    assert.deepEqual(await mountedRows(page), [0, 1, 2]);
+    // Square rows shrink with the available width. Scroll just inside each
+    // target row to avoid rounding a fractional offset into the preceding row.
+    const rowHeight = await page
+      .locator('[data-board-card="row-0"]')
+      .evaluate((row) => row.getBoundingClientRect().height);
+    await main.evaluate(
+      (node, top) => node.scrollTo(0, top),
+      20 * rowHeight + 1,
+    );
+    await page.locator('[data-board-card="row-20"]').waitFor();
+    assert.deepEqual(await mountedRows(page), [20, 21, 22]);
+    // Switch back immediately after a scroll commit, before the browser
+    // has sampled the new edge rows for IntersectionObserver.
+    await afterPaint(page);
+    await main.evaluate(
+      (node, top) => {
+        const observer = new MutationObserver(() => {
+          if (!node.querySelector('[data-board-card="row-40"]')) return;
+          observer.disconnect();
+          node.style.overflowY = 'visible';
+        });
+        observer.observe(node, { childList: true, subtree: true });
+        node.scrollTo(0, top);
+      },
+      40 * rowHeight + 1,
+    );
+    await page.locator('[data-board-card="row-8"]').waitFor();
+    assert.deepEqual(await mountedRows(page), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   });
-  await page.locator('[data-board-card="row-8"]').waitFor();
-  assert.deepEqual(await mountedRows(page), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
-});
+}
 
 test('a fully offscreen scrollport unmounts tall groups even if their rows span the viewport', async (t) => {
   const page = await openApp(t, fixture, '?case=virtual');
