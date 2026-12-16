@@ -10,6 +10,69 @@ import {
   openGrid,
 } from './fixtures.ts';
 
+for (const scenario of ['adaptive', 'nested']) {
+  test(`pointer and keyboard moves share the active icon on the ${scenario} grid`, async (t) => {
+    const page = await openApp(t, fixture, `?case=${scenario}`);
+    const card = page.locator('[data-board-card="a"]');
+    const move = card.getByRole('button', { name: 'Переместить a' });
+    const icon = () => move.locator('svg').evaluate((node) => node.outerHTML);
+    const idle = await icon();
+
+    await move.press('Enter');
+    await move.press('ArrowRight');
+    assert.equal(await card.getAttribute('data-board-active'), 'keyboard');
+    const active = await icon();
+    assert.notEqual(active, idle);
+    await move.press('Escape');
+    assert.equal(await icon(), idle);
+    assert.deepEqual(await cardGeometry(card), [0, 0, 1, 1]);
+
+    await drag(page, move, 120, 0);
+    await afterPaint(page);
+    assert.equal(await card.getAttribute('data-board-active'), 'pointer');
+    assert.equal(await icon(), active);
+    await page.mouse.up();
+    await afterPaint(page);
+    assert.equal(await icon(), idle);
+    assert.deepEqual(await cardGeometry(card), [1, 0, 1, 1]);
+  });
+}
+
+for (const release of ['up', 'move']) {
+  test(`mouse capture lost just before pointer${release} ${release === 'up' ? 'commits' : 'cancels'} the drag`, async (t) => {
+    const page = await openApp(t, fixture, '?case=adaptive');
+    const card = page.locator('[data-board-card="a"]');
+    const handle = card.getByRole('button', { name: 'Переместить a' });
+    await handle.evaluate((button) => {
+      document.addEventListener(
+        'gotpointercapture',
+        ({ pointerId }) => {
+          button.dataset.pointerId = String(pointerId);
+        },
+        { once: true },
+      );
+    });
+    await drag(page, handle, 120, 0);
+    await afterPaint(page);
+    assert.equal(await card.getAttribute('data-board-active'), 'pointer');
+    assert.deepEqual(await cardGeometry(card), [1, 0, 1, 1]);
+    // Chrome reports the loss on the next pointer event.
+    await handle.evaluate((button) =>
+      button.releasePointerCapture(Number(button.dataset.pointerId)),
+    );
+    if (release === 'move') await page.mouse.move(220, 40);
+    await page.mouse.up();
+    await afterPaint(page);
+    assert.equal(await card.getAttribute('data-board-active'), null);
+    assert.deepEqual(await cardGeometry(card), [
+      release === 'up' ? 1 : 0,
+      0,
+      1,
+      1,
+    ]);
+  });
+}
+
 test('keyboard feedback reaches the accessibility tree for blocked and successful steps', async (t) => {
   const page = await openApp(t, fixture, '?case=adaptive');
   const handle = page.getByRole('button', { name: 'Переместить a' });
@@ -215,6 +278,28 @@ test('an active corner cannot intercept switching from resize to move', async (t
 test('the default move handle stays reachable in a single narrow column', async (t) => {
   const page = await openGrid(t, { layouts: [{ i: 'a' }] });
   await checkTargets(page, 9);
+});
+
+test('card geometry applies to the frame without cascading to its handle', async (t) => {
+  const page = await openGrid(t, {
+    cols: 6,
+    layouts: [{ h: 2, i: 'a', w: 2, x: 1, y: 1 }],
+    rowHeight: 60,
+  });
+  const tile = page.locator('[data-board-card="a"]');
+  assert.deepEqual(await tile.boundingBox(), {
+    height: 120,
+    width: 300,
+    x: 150,
+    y: 60,
+  });
+  const geometry = await tile.locator('[data-board-drag]').evaluate((node) => {
+    const style = getComputedStyle(node);
+    return ['position-x', 'position-y', 'width', 'height'].map((key) =>
+      style.getPropertyValue(`--board-card-${key}`),
+    );
+  });
+  assert.deepEqual(geometry, ['0', '0', '1', '1']);
 });
 
 test('small resize indicators paint visible pixels inside their buttons', async (t) => {

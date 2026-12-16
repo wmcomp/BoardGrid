@@ -33,6 +33,8 @@ export const paths = {
   sliders:
     'M3 6h3m4 0h11M3 12h11m4 0h3M3 18h5m4 0h9M10 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm8 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm-6 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
   sources: 'M10 3a9 9 0 1 0 11 11H10ZM14 3v7h7a9 9 0 0 0-7-7Z',
+  toEnd: 'M5 20h14M12 4v12m-5-5 5 5 5-5',
+  toStart: 'M5 4h14M12 20V8m-5 5 5-5 5 5',
   trash: 'M3 6h18M6 6l1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
   undo: 'M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12',
 };

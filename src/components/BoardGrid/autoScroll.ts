@@ -12,7 +12,8 @@ function edgeStep(y: number, top: number, bottom: number) {
 // Only a newly overflowing, otherwise unchanged scrollport may account for
 // a narrower grid. offsetWidth - clientWidth alone also counts the borders.
 function watchScrollbar(node: HTMLElement) {
-  const { borderLeftWidth, borderRightWidth } = getComputedStyle(node);
+  const view = node.ownerDocument.defaultView ?? window;
+  const { borderLeftWidth, borderRightWidth } = view.getComputedStyle(node);
   const width = node.offsetWidth;
   const available = node.clientWidth;
   const overflowing = node.scrollHeight > node.clientHeight;
@@ -24,7 +25,7 @@ function watchScrollbar(node: HTMLElement) {
       node.clientWidth >= available
     )
       return 0;
-    const style = getComputedStyle(node);
+    const style = view.getComputedStyle(node);
     return style.borderLeftWidth === borderLeftWidth &&
       style.borderRightWidth === borderRightWidth
       ? available - node.clientWidth
@@ -38,31 +39,33 @@ export function autoScroll(
   onScroll: (pointer: PointerEvent) => void,
   signal: AbortSignal,
 ) {
-  const root = document.scrollingElement ?? document.documentElement;
+  const doc = element.ownerDocument;
+  const view = doc.defaultView ?? window;
+  const root = doc.scrollingElement ?? doc.documentElement;
   const containers: HTMLElement[] = [];
   for (
     let node = element.parentElement;
     node && node !== root;
     node = node.parentElement
   ) {
-    const style = getComputedStyle(node);
+    const style = view.getComputedStyle(node);
     if (/^(auto|scroll|overlay)$/.test(style.overflowY || style.overflow))
       containers.push(node);
   }
   const scrollbars = containers.map(watchScrollbar);
-  const { innerWidth, innerHeight } = window;
-  const viewport = document.documentElement.clientWidth;
+  const { innerWidth, innerHeight } = view;
+  const viewport = doc.documentElement.clientWidth;
   const pageOverflowed = root.scrollHeight > innerHeight;
   let previousGutters = 0;
   // A percentage-width board can lose only part of a new gutter and regain
   // it when an overflowing preview retracts over a linked board.
   // clientWidth is rounded, while the grid can have fractional pixels.
   function consumeGutter(widthLoss: number) {
-    if (innerWidth !== window.innerWidth || innerHeight !== window.innerHeight)
+    if (innerWidth !== view.innerWidth || innerHeight !== view.innerHeight)
       return false;
     const pageGutter =
       !pageOverflowed && root.scrollHeight > innerHeight
-        ? viewport - document.documentElement.clientWidth
+        ? viewport - doc.documentElement.clientWidth
         : 0;
     const currentGutters = scrollbars.reduce(
       (sum, read) => sum + read(),
@@ -82,15 +85,16 @@ export function autoScroll(
     }
     return { left, top };
   }
-  const nearest = containers.find(
-    (node) => node.scrollHeight > node.clientHeight,
-  );
-  const targets = nearest ? [nearest, root] : [root];
+  // Try each scrollport from the inside out before falling back to the page.
+  const targets = [
+    ...containers.filter((node) => node.scrollHeight > node.clientHeight),
+    root,
+  ];
   // A growing drag preview must not keep extending the scroll range.
   const ranges = targets.map((node) => ({
     max:
       node.scrollHeight -
-      (node === root ? window.innerHeight : node.clientHeight),
+      (node === root ? view.innerHeight : node.clientHeight),
     node,
   }));
   let pointer: PointerEvent;
@@ -101,7 +105,7 @@ export function autoScroll(
     if (!pointer) return;
     const target = event.target;
     // A separate scrollport under the pointer can change the drop target.
-    if (target instanceof Element && !target.contains(element)) {
+    if (target instanceof view.Element && !target.contains(element)) {
       const bounds = target.getBoundingClientRect();
       if (
         pointer.clientX < bounds.left ||
@@ -113,7 +117,7 @@ export function autoScroll(
     }
     onScroll(pointer);
   }
-  window.addEventListener('scroll', refresh, true);
+  view.addEventListener('scroll', refresh, true);
   function tick() {
     frame = undefined;
     if (signal.aborted) return;
@@ -124,7 +128,7 @@ export function autoScroll(
       const dy = edgeStep(
         pointer.clientY,
         Math.max(0, rect?.top ?? 0),
-        Math.min(window.innerHeight, rect?.bottom ?? window.innerHeight),
+        Math.min(view.innerHeight, rect?.bottom ?? view.innerHeight),
       );
       if (!dy) continue;
       const previous = node.scrollTop;
@@ -133,7 +137,7 @@ export function autoScroll(
       node.scrollTop =
         dy > 0 ? Math.min(max, previous + dy) : Math.max(0, previous + dy);
       if (node.scrollTop !== previous) {
-        frame = window.requestAnimationFrame(tick);
+        frame = view.requestAnimationFrame(tick);
         onScroll(pointer);
         return;
       }
@@ -142,15 +146,15 @@ export function autoScroll(
   signal.addEventListener(
     'abort',
     () => {
-      window.removeEventListener('scroll', refresh, true);
-      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      view.removeEventListener('scroll', refresh, true);
+      if (frame !== undefined) view.cancelAnimationFrame(frame);
     },
     { once: true },
   );
   function update(event: PointerEvent) {
     pointer = event;
     if (!signal.aborted && frame === undefined)
-      frame = window.requestAnimationFrame(tick);
+      frame = view.requestAnimationFrame(tick);
   }
   return { consumeGutter, layoutOrigin, update };
 }

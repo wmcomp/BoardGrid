@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, rs, test } from '@rstest/core';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import {
   BoardCard,
   BoardDragHandle,
@@ -570,10 +576,21 @@ describe('pointer interaction', () => {
     measure();
     const handle = dragHandle();
     fireEvent.pointerDown(handle, point(50));
+    const idle = handle.innerHTML;
+    fireEvent.pointerMove(window, point(55));
+    expect(handle.innerHTML).toBe(idle);
     fireEvent.pointerMove(window, point(80));
+    const moving = handle.innerHTML;
+    expect(moving).not.toBe(idle);
+    expect(handle).toHaveAttribute('aria-pressed', 'false');
     fireEvent.pointerUp(window, point(80));
     fireEvent.click(handle, { ...point(80), detail: 1 });
+    expect(handle.innerHTML).toBe(idle);
     expect(handle).toHaveAttribute('aria-pressed', 'false');
+    pressKeys(handle, 'Enter');
+    expect(handle.innerHTML).toBe(moving);
+    pressKeys(handle, 'Escape');
+    expect(handle.innerHTML).toBe(idle);
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -629,6 +646,18 @@ describe('pointer interaction', () => {
       expect(onChange).not.toHaveBeenCalled();
     });
   }
+
+  test('a lost mouse capture without a matching release cancels the preview', async () => {
+    const { handle, onChange, x } = beginDrag();
+    fireEvent.lostPointerCapture(handle, {
+      ...point(150),
+      buttons: 0,
+      pointerType: 'mouse',
+    });
+    await waitFor(() => expect(x()).toBe('0'));
+    fireEvent.pointerUp(window, point(150));
+    expect(onChange).not.toHaveBeenCalled();
+  });
 
   test('shows the first resize preview even when the card starts at maxW', () => {
     const onChange = rs.fn();
@@ -786,10 +815,13 @@ describe('keyboard resizing', () => {
     expect(onChange).toHaveBeenCalledWith([{ ...card, h: 2, w: 2 }]);
   });
 
-  test('restores displaced cards while shrinking and on Escape', () => {
+  test('restores displaced cards without rerendering unrelated widgets', () => {
     const onChange = rs.fn();
     const below = { ...card, i: 'b', y: 1 };
-    render(<BoardGrid layouts={[card, below]} onChange={onChange} />);
+    const widget = rs.fn(() => <span>Выручка</span>);
+    const side = { ...card, component: widget, i: 'c', x: 1 };
+    render(<BoardGrid layouts={[card, below, side]} onChange={onChange} />);
+    expect(widget).toHaveBeenCalledTimes(1);
     const handle = resizeHandle('a', 'снизу');
     pressKeys(handle, ' ', 'ArrowDown', 'ArrowDown');
     expect(cardY('b')).toBe('3');
@@ -799,6 +831,28 @@ describe('keyboard resizing', () => {
     expect(cardY('b')).toBe('1');
     expect(handle).toHaveAttribute('aria-pressed', 'false');
     expect(onChange).not.toHaveBeenCalled();
+    expect(widget).toHaveBeenCalledTimes(1);
+  });
+
+  test('keeps the preview until a click switches to a displaced card', () => {
+    const onChange = rs.fn();
+    const below = { ...card, i: 'b', y: 1 };
+    render(<BoardGrid layouts={[card, below]} onChange={onChange} />);
+    const resize = resizeHandle('a', 'снизу');
+    const move = dragHandle('b');
+    pressKeys(resize, 'Enter', 'ArrowDown');
+    // Cancel pointerdown so blur cannot move the target before the click.
+    expect(fireEvent.pointerDown(move, point(50, 250))).toBe(false);
+    expect(resize).toHaveFocus();
+    expect(cardY('b')).toBe('2');
+    fireEvent.pointerUp(window, point(50, 250));
+    fireEvent.click(move, { detail: 1 });
+    expect(screen.getByRole('button', { pressed: true })).toBe(move);
+    expect(move).toHaveFocus();
+    expect(cardY('b')).toBe('1');
+    expect(onChange).not.toHaveBeenCalled();
+    pressKeys(move, 'ArrowRight', 'Enter');
+    expect(onChange).toHaveBeenCalledWith([card, { ...below, x: 1 }]);
   });
 
   test('switches between resizing and moving without committing the previous preview', () => {
@@ -1012,6 +1066,32 @@ for (const input of ['pointer', 'keyboard']) {
 }
 
 describe('card controls', () => {
+  test('updates custom clicks and accessible labels on existing handles', () => {
+    const previous = rs.fn();
+    const current = rs.fn();
+    const props = { layouts: [card], onChange: rs.fn() };
+    const board = (label: string, onClick: () => void) => (
+      <BoardGrid
+        {...props}
+        customHandle
+        getItemLabel={() => label}
+        renderItem={() => <BoardDragHandle onClick={onClick} />}
+      />
+    );
+    const { rerender } = render(board('Заказы', previous));
+    const move = dragHandle('Заказы');
+    const resize = resizeHandle('Заказы');
+    rerender(board('Заказы', current));
+    fireEvent.click(move);
+    expect(previous).not.toHaveBeenCalled();
+    expect(current).toHaveBeenCalledTimes(1);
+    rerender(board('Продажи', current));
+    expect(move).toHaveFocus();
+    expect(move).toHaveAccessibleName('Переместить Продажи');
+    expect(resize).toHaveAccessibleName('Изменить размер Продажи снизу справа');
+    pressKeys(move, 'Escape');
+  });
+
   test('labels nested controls by name while keeping IDs for edits', () => {
     const onChange = rs.fn();
     const child = { ...card, title: 'Заказы' };

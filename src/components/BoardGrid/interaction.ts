@@ -4,7 +4,7 @@ import { useExternalDrop } from './externalDrop.js';
 import type { GestureState, KeyboardListener, Preview } from './gesture.js';
 import { stepKeyboard, toggleKeyboard } from './keyboard.js';
 import { startPointer } from './pointer.js';
-import { surfaces } from './pointerDrop.js';
+import { cancelIncoming, surfaces, updateSurface } from './pointerDrop.js';
 import { compatibleSurface, type Surface } from './surface.js';
 
 export type { Board, Surface } from './surface.js';
@@ -31,12 +31,23 @@ export function useInteraction<T extends object>(
     if (!element) return;
     const state = session.current;
     const previous = state.grid;
-    state.grid = grid;
+    // An expanded ancestor renders the projected size and children. The
+    // active gesture must still compare and calculate from the original grid.
+    const source =
+      state.active && grid.board.growth && grid.path.length
+        ? {
+            ...grid,
+            cols: previous.cols,
+            items: previous.items,
+            rows: previous.rows,
+          }
+        : grid;
+    state.grid = source;
     state.onKeyboardEvent = onKeyboardEvent;
-    surfaces.set(element, grid);
+    updateSurface(element, previous, source);
     if (
       state.active &&
-      (!compatibleSurface(previous, grid) ||
+      (!compatibleSurface(previous, source) ||
         (previous.board.options !== grid.board.options &&
           !state.active.valid()))
     )
@@ -47,7 +58,10 @@ export function useInteraction<T extends object>(
     const element = ref.current;
     const state = session.current;
     return () => {
-      if (element) surfaces.delete(element);
+      if (element) {
+        surfaces.delete(element);
+        cancelIncoming(element);
+      }
       state.active?.cancel();
     };
   }, []);
@@ -59,39 +73,45 @@ export function useInteraction<T extends object>(
     const button = state.focus;
     if (!button) return;
     if (!preview) state.focus = undefined;
-    if (button === document.activeElement)
+    if (button === button.ownerDocument.activeElement)
       button.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }, [preview]);
 
-  const handlers = useMemo<Pick<Controls, 'start' | 'step' | 'toggle'>>(
-    () => ({
-      start: (event, id, handle) =>
-        startPointer(session.current, ref.current, event, id, handle),
+  const editable = !!grid.board.onChange;
+  const { showResizeHandles } = grid.board;
+  // A gesture changes the controls of just one card. Keep the handlers
+  // shared by the other cards independent of the current preview.
+  const controls = useMemo<Controls | null>(() => {
+    if (!editable) return null;
+    return {
+      customHandle,
+      showResizeHandles,
+      start: (event, id, handle) => {
+        // A blur could restore the layout and move a different button before click.
+        if (session.current.keyboard) event.preventDefault();
+        else startPointer(session.current, ref.current, event, id, handle);
+      },
       step: (event) => stepKeyboard(session.current, event),
       toggle: (event, id, handle) =>
         toggleKeyboard(session.current, event, id, handle),
-    }),
-    [],
-  );
+    };
+  }, [customHandle, editable, showResizeHandles]);
   const { id, mode, handle } = preview ?? {};
-  const editable = !!grid.board.onChange;
-  const { showResizeHandles } = grid.board;
-  const controls = useMemo<Controls | null>(
+  const activeControls = useMemo(
     () =>
-      editable
-        ? {
-            ...handlers,
-            active: id !== undefined && mode ? { handle, id, mode } : undefined,
-            customHandle,
-            showResizeHandles,
-          }
+      controls && id !== undefined && mode
+        ? { ...controls, active: { handle, id, mode } }
         : null,
-    [editable, handlers, id, mode, handle, customHandle, showResizeHandles],
+    [controls, handle, id, mode],
   );
 
   return {
+    activeControls,
     controls,
-    display: preview?.items ?? grid.items,
+    display:
+      (!grid.path.length && grid.board.growth?.layouts) ||
+      preview?.items ||
+      grid.items,
     minHeight: grid.rows === undefined ? preview?.minHeight : undefined,
     placeholder,
     ref,

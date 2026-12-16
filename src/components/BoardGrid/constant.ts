@@ -1,8 +1,14 @@
 import type { ResizeHandle } from './types.js';
 
 export const defaultColumns = 12;
+export const defaultOverscan = 2;
+export const tabBatchSize = 16;
+export const tabFrameBudget = 5;
 export const emptyLayouts = [] as const;
 export const rootPath: readonly string[] = [];
+// A managed group renders its own surface directly inside the grid wrapper.
+// A custom header can contain independent boards further down the tree.
+export const groupGridSelector = ':scope > * > [data-board-grid]';
 
 export const scrollEdge = {
   maxPixels: 48,
@@ -10,7 +16,6 @@ export const scrollEdge = {
   pixelsPerStep: 3,
 } as const;
 
-export const dragHandleRows = [3, 8, 13] as const;
 export const clickTolerance = 5;
 export const handles: Record<ResizeHandle, string> = {
   e: 'справа',

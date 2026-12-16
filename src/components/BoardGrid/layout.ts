@@ -38,6 +38,8 @@ export type { CompactType, GridBox, SnapStep } from './types.js';
 type CalculationOptions = CollisionOptions & {
   /** Height of the grid before a transfer temporarily removed its source. */
   boundedRows?: number;
+  /** A transfer packs the destination only after placing the incoming card. */
+  deferChildPacking?: boolean;
 };
 
 export type LayoutChange<T extends object> = {
@@ -247,7 +249,13 @@ export function calculateLayout<T extends object>(
   if (x === source.x && y === source.y && w === source.w && h === source.h)
     return change;
   const target = { ...source, h, w, x, y };
-  if (handle && source.children && options.compactor && !options.allowOverlap) {
+  if (
+    handle &&
+    source.children &&
+    options.compactor &&
+    !options.allowOverlap &&
+    !options.deferChildPacking
+  ) {
     const children = compactLayout(source.children, {
       ...options,
       cols: w,

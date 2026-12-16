@@ -34,7 +34,7 @@ export function toggleKeyboard<T extends object>(
     project,
     signal,
     update,
-  } = beginGesture(state, index, 'keyboard', handle, () => {
+  } = beginGesture(state, index, 'keyboard', handle, button, () => {
     state.keyboard = undefined;
   });
   state.focus = button;

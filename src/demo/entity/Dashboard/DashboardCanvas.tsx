@@ -13,6 +13,7 @@ export function DashboardCanvas() {
     gap,
     layouts,
     canDrop,
+    canvas,
     commitLayout,
     openDialog,
   } = useDashboard();
@@ -36,10 +37,12 @@ export function DashboardCanvas() {
   }
   return (
     <BoardGrid
+      autoGrowGroups={grid.autoGrowGroups}
       autoPlaceOnDrop={grid.autoPlaceOnDrop}
       canDrop={canDrop}
       className={editing ? 'canvas editing' : 'canvas'}
       cols={cols}
+      containerRef={canvas}
       customHandle
       gap={gap}
       getItemLabel={({ payload, title }) =>
@@ -47,6 +50,7 @@ export function DashboardCanvas() {
       }
       layouts={layouts}
       onChange={commitLayout}
+      preventCollision={grid.preventCollision}
       readOnly={!editing}
       renderGroupHeader={(item) => (
         <GroupHeader
@@ -64,6 +68,7 @@ export function DashboardCanvas() {
       rowHeight={rowHeight}
       showResizeHandles={grid.resizable}
       verticalCompact={grid.verticalCompact}
+      virtualize={grid.virtualize}
     />
   );
 }

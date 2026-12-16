@@ -12,6 +12,7 @@ import {
   collapseRows,
   compactCols,
   compactLayout,
+  createDropCheck,
   createGroup,
   type Dashboard,
   desktopCols,
@@ -26,13 +27,13 @@ import {
   writeDashboard,
 } from '../../model/dashboard';
 import { compactGap, desktopGap } from './constant';
+import { useCardFocus } from './useCardFocus';
 import { useCompactViewport } from './useCompactViewport';
 
 export type DashboardConfig = {
   storageKey: string;
   initial: Dashboard;
   presets: readonly { storageKey: string; label: string }[];
-  selectPreset: (key: string) => void;
 };
 
 type Dialog = 'catalog' | 'grid' | 'group' | 'settings' | { cardId: string };
@@ -65,12 +66,18 @@ export function useDashboardState(
     [compact, items],
   );
   const [dialog, openDialog] = useState<Dialog>();
+  const gap = compact ? compactGap : desktopGap;
+  const { canvas, scrollTarget } = useCardFocus(
+    layouts,
+    gap,
+    grid.virtualize,
+    typeof dialog === 'object' ? dialog.cardId : undefined,
+  );
   const [storageStatus, setStorageStatus] = useState(loaded.status);
   const needsReset = storageStatus === 'error';
   const [saveFailed, setSaveFailed] = useState(loaded.saveFailed);
   // An untouched preset should not create a save, even after deletion.
   const baseline = useRef(loaded.baseline);
-  const scrollTarget = useRef<string | undefined>(undefined);
 
   const keepDraft = useCallback(
     (failed: boolean) => {
@@ -107,23 +114,6 @@ export function useDashboardState(
     else save();
   }, [current, drafts, keepDraft, needsReset, save, saveFailed, storageKey]);
 
-  useEffect(() => {
-    const id = scrollTarget.current;
-    if (id) {
-      scrollTarget.current = undefined;
-      const actions =
-        document.querySelectorAll<HTMLButtonElement>('[data-card-action]');
-      const target = Array.from(actions).find(
-        (button) => button.dataset.cardAction === id,
-      );
-      target
-        ?.closest('[data-board-card]')
-        ?.scrollIntoView?.({ block: 'nearest' });
-      // The card can be taller than the viewport. Keep its controls in view.
-      target?.focus();
-    }
-  });
-
   function closeDialog() {
     openDialog(undefined);
   }
@@ -157,13 +147,10 @@ export function useDashboardState(
   }
 
   const saveLayout = compact ? saveCompact : saveDesktop;
-
-  function canDrop(next: Card[]) {
-    return (
-      !items.some((item) => item.static && item.children) ||
-      saveLayout(items, next) !== items
-    );
-  }
+  const canDrop = useMemo(
+    () => createDropCheck(items, compact),
+    [items, compact],
+  );
 
   function commitLayout(next: Card[], scrollTo?: string) {
     const updated = saveLayout(items, next);
@@ -172,7 +159,15 @@ export function useDashboardState(
 
   function add(kind: Kind, original?: Card) {
     const id = newId();
-    commit({ ...current, items: addWidget(items, id, kind, original) }, id);
+    const next = addWidget(
+      items,
+      id,
+      kind,
+      original,
+      grid.preventCollision,
+      compact,
+    );
+    commit({ ...current, items: next }, id);
   }
 
   function addGroup(title: string, selected: ReadonlySet<string>) {
@@ -187,6 +182,7 @@ export function useDashboardState(
     canDrop,
     canRedo: future.length > 0,
     canUndo: past.length > 0,
+    canvas,
     closeDialog,
     cols: compact ? compactCols : desktopCols,
     commit,
@@ -195,7 +191,7 @@ export function useDashboardState(
     current,
     deleteSaves,
     dialog,
-    gap: compact ? compactGap : desktopGap,
+    gap,
     hasSave: storageStatus === 'restored',
     layouts,
     needsReset,

@@ -1,7 +1,7 @@
 import { createLayout, transferItem } from '../../../components/BoardGrid';
 import { group, widget } from './cards';
-import { desktopCols, groupSize } from './constant';
-import { position, saveDesktop } from './layout';
+import { compactCols, desktopCols, groupSize } from './constant';
+import { compactLayout, position, saveCompact, saveDesktop } from './layout';
 import type { Card, Kind, Widget } from './types';
 
 export function addWidget(
@@ -9,6 +9,8 @@ export function addWidget(
   id: string,
   kind: Kind,
   original?: Card,
+  preventCollision = false,
+  compact = false,
 ): Card[] {
   const input = widget(kind, id);
   if (original) {
@@ -17,21 +19,24 @@ export function addWidget(
     if (original.payload) input.payload = { ...original.payload, kind };
   }
   const next = createLayout<Widget>([...items, input], { cols: desktopCols });
+  const dashboard = saveDesktop(items, next);
   const owner =
     original && items.find((item) => item.children?.includes(original));
-  if (owner) {
-    const grouped = transferItem(next, id, {
-      autoPlace: true,
-      cols: desktopCols,
-      to: [owner.i],
-    });
-    if (grouped !== next) {
-      const projected = saveDesktop(items, grouped);
-      if (projected !== items) return projected;
-    }
-  }
-  // Keep the copy on the dashboard when either layout cannot fit it in the group.
-  return saveDesktop(items, next);
+  if (!owner) return dashboard;
+
+  // Resolve collisions on the visible grid. The root copy also retains both
+  // sizes if the visible grid or a pinned group on the other grid rejects it.
+  const visible = compact ? compactLayout(dashboard) : dashboard;
+  const grouped = transferItem(visible, id, {
+    autoPlace: true,
+    cols: compact ? compactCols : desktopCols,
+    preventCollision,
+    to: [owner.i],
+  });
+  if (grouped === visible) return dashboard;
+  return compact
+    ? saveCompact(dashboard, grouped)
+    : saveDesktop(dashboard, grouped);
 }
 
 function canMoveWidget(item: Card) {
@@ -52,6 +57,8 @@ export function widgetDestinations(
   card: Card,
   cols: number,
   canDrop: (next: Card[]) => boolean,
+  verticalCompact: boolean,
+  preventCollision = false,
 ) {
   if (!canMoveWidget(card)) return [];
   const groups = items.filter((item) => item.children);
@@ -65,9 +72,13 @@ export function widgetDestinations(
       autoPlace: true,
       cols,
       from: current ? [current.i] : [],
+      preventCollision,
       to: target ? [target.i] : [],
+      verticalCompact,
     });
-    return { disabled: next === items || !canDrop(next), next, target };
+    // Only the receiving group can grow on the other screen.
+    const disabled = next === items || (!!target?.static && !canDrop(next));
+    return { disabled, next, target };
   });
 }
 

@@ -1,4 +1,5 @@
 import { dateFormat } from './constant';
+import { amount } from './format';
 
 export function distribute(weights: number[], total: number) {
   const sum = weights.reduce((a, b) => a + b, 0);
@@ -11,6 +12,24 @@ export function dateLabel(offset: number) {
   const day = new Date();
   day.setDate(day.getDate() - offset);
   return dateFormat.format(day).replace('.', '');
+}
+
+export function revenuePoint(
+  index: number,
+  interval: number,
+  amounts: number[],
+  baseline: number[],
+) {
+  const offset = (amounts.length - 1 - index) * interval;
+  const date =
+    interval === 1
+      ? dateLabel(offset)
+      : `${dateLabel(offset + interval - 1)} – ${dateLabel(offset)}`;
+  return {
+    comparison: amount(baseline[index]),
+    date,
+    value: amount(amounts[index]),
+  };
 }
 
 export function curve(values: number[], limit: number) {

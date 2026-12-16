@@ -1,5 +1,5 @@
 import { clsx } from 'clsx';
-import { type CSSProperties, type ReactNode, useContext } from 'react';
+import { type CSSProperties, type ReactNode, useContext, useMemo } from 'react';
 import { BoardDragHandle } from './BoardDragHandle.js';
 import { directions } from './constant.js';
 import {
@@ -35,10 +35,14 @@ export function CardFrame<T extends object, U extends object>({
   // board's title even if renderItem creates a new React element for it.
   const inheritedTitle = nested && parent.id === layout?.i && parent.ownsTitle;
   const ownsTitle = inheritedTitle || groupHeader != null || title != null;
-  const target =
-    controls && layout && !layout.static
-      ? { cardId: layout.i, cardLabel: itemLabel?.trim() || layout.i }
-      : null;
+  const cardId = controls && !layout?.static ? layout?.i : undefined;
+  const target = useMemo(
+    () =>
+      cardId === undefined
+        ? null
+        : { cardId, cardLabel: itemLabel?.trim() || cardId },
+    [cardId, itemLabel],
+  );
   const draggable = layout?.isDraggable === false ? null : target;
   const resizable =
     controls?.showResizeHandles && layout?.isResizable !== false

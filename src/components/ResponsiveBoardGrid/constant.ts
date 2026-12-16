@@ -15,3 +15,6 @@ export const defaultCols = Object.freeze({
 });
 
 export const emptyLayout = [] as const;
+
+// Bound both recursion depth and work during a synchronous breakpoint change.
+export const packingSearch = { maxAttempts: 16384, maxCards: 24 } as const;

@@ -1,12 +1,14 @@
-import { BoardDragHandle } from '../../../components/BoardGrid';
-import type { Card } from '../../model/dashboard';
+import {
+  BoardDragHandle,
+  type LayoutItem,
+} from '../../../components/BoardGrid';
 import { Icon } from '../Icon';
 
-export function GroupHeader({
+export function GroupHeader<T extends object>({
   item,
   onEdit,
 }: {
-  item: Card;
+  item: LayoutItem<T>;
   onEdit?: () => void;
 }) {
   const title = String(item.title);

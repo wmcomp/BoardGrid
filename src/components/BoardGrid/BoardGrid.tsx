@@ -1,14 +1,16 @@
-import { type PropsWithChildren, useMemo } from 'react';
+import { type PropsWithChildren, useMemo, useState } from 'react';
 import { emptyLayouts, rootPath } from './constant.js';
 import { GridSurface } from './GridSurface.js';
 import { createLayout } from './layout.js';
 import type { BoardGridProps } from './props.js';
+import type { GroupPreview } from './surface.js';
 import { useGridOptions } from './useGridOptions.js';
 
 export function BoardGrid<T extends object = PropsWithChildren>(
   props: BoardGridProps<T>,
 ) {
   const {
+    autoGrowGroups = false,
     autoPlaceOnDrop = false,
     canDrop,
     className,
@@ -31,6 +33,7 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     renderItem,
     rowHeight,
     styleless,
+    virtualize,
     dropConfig,
     onDrop,
   } = props;
@@ -50,17 +53,21 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     () => createLayout(layouts, options),
     [layouts, options],
   );
+  const [growth, setGrowth] = useState<GroupPreview<T>>();
   const board = {
+    autoGrowGroups,
     autoPlaceOnDrop,
     canDrop,
     dropConfig,
     events: props,
+    growth,
     items,
     layoutKey: props.layoutKey,
     layouts,
     onChange: readOnly ? undefined : onChange,
     onDrop,
     options,
+    setGrowth,
     showResizeHandles,
     transferGroup,
     transformScale,
@@ -84,6 +91,7 @@ export function BoardGrid<T extends object = PropsWithChildren>(
         rowHeight={rowHeight}
         rows={options.rows}
         styleless={styleless}
+        virtualize={virtualize}
       >
         {children}
       </GridSurface>

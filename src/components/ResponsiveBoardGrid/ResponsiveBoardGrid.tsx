@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 import { BoardGrid } from '../BoardGrid/index.js';
-import { isGapMap } from './layout.js';
+import { resolveGap } from './layout.js';
 import type { ResponsiveBoardGridProps } from './types.js';
 import { useResponsiveLayout } from './useResponsiveLayout.js';
 
@@ -35,7 +35,7 @@ export function ResponsiveBoardGrid<T extends object = PropsWithChildren>({
       {...board}
       cols={active.cols}
       containerRef={active.containerRef}
-      gap={isGapMap(gap) ? gap[active.breakpoint] : gap}
+      gap={resolveGap(gap, active.breakpoint)}
       itemsPerRow={
         itemsPerRow === undefined
           ? undefined

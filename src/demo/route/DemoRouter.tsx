@@ -1,19 +1,26 @@
 import { DashboardPage } from '../page/DashboardPage';
+import { DemoPage } from '../page/DemoPage';
 import { GridExamplePage } from '../page/GridExamplePage';
-import { exampleParam, featuresParam, returnPresetParam } from './constant';
+import { featuresParam, virtualParam } from './constant';
 import { usePreset } from './usePreset';
 
 export function DemoRouter() {
-  const config = usePreset();
-  const url = new URL(window.location.href);
-  url.searchParams.delete(returnPresetParam);
-  if (url.searchParams.get(exampleParam) === featuresParam) {
-    if (config.param === null) url.searchParams.delete(exampleParam);
-    else url.searchParams.set(exampleParam, config.param);
-    return <GridExamplePage onBack={() => window.location.assign(url.href)} />;
-  }
-  url.searchParams.set(exampleParam, featuresParam);
-  if (config.param !== null)
-    url.searchParams.set(returnPresetParam, config.param);
-  return <DashboardPage config={config} featuresHref={url.href} />;
+  const { config, hrefFor, navigation, onBack, page } = usePreset();
+  return (
+    <DemoPage dashboard={page ? undefined : config}>
+      {page ? (
+        <GridExamplePage
+          navigation={navigation}
+          onBack={onBack}
+          virtual={page === virtualParam}
+        />
+      ) : (
+        <DashboardPage
+          featuresHref={hrefFor(featuresParam)}
+          navigation={navigation}
+          virtualHref={hrefFor(virtualParam)}
+        />
+      )}
+    </DemoPage>
+  );
 }

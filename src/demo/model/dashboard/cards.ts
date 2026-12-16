@@ -1,6 +1,25 @@
 import type { LayoutInput } from '../../../components/BoardGrid';
 import { catalog, compactCols, groupSize, widgetSizes } from './constant';
-import type { Kind, Widget } from './types';
+import type { Card, Kind, Widget } from './types';
+
+/** Disambiguate matching labels using the positions in the visible layout. */
+export function positionHints(items: Card[]) {
+  function name(item: Card) {
+    return (item.payload?.name ?? String(item.title))
+      .trim()
+      .replace(/\s+/g, ' ');
+  }
+
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    const key = name(item);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  return (item: Card) =>
+    (counts.get(name(item)) ?? 0) > 1
+      ? ` · столбец ${item.x + 1}, строка ${item.y + 1}`
+      : '';
+}
 
 export function newId() {
   return (

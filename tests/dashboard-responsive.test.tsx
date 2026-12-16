@@ -1,10 +1,18 @@
 import { afterEach, beforeAll, expect, rs, test } from '@rstest/core';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { createLayout } from '../src/components/BoardGrid';
 import {
   compactLayout,
   example,
   group,
+  groupedExample,
   readDashboard,
   storageKey,
   type Widget,
@@ -13,6 +21,8 @@ import {
 } from '../src/demo/model/dashboard';
 import { DemoRouter } from '../src/demo/route';
 
+const media = Object.assign(new window.EventTarget(), { matches: true });
+
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function () {
     this.open = true;
@@ -20,7 +30,6 @@ beforeAll(() => {
   HTMLDialogElement.prototype.close ??= function () {
     this.open = false;
   };
-  const media = Object.assign(new window.EventTarget(), { matches: true });
   const original = Object.getOwnPropertyDescriptor(window, 'matchMedia');
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
@@ -33,6 +42,7 @@ beforeAll(() => {
 });
 
 afterEach(() => {
+  media.matches = true;
   localStorage.removeItem(storageKey);
   rs.restoreAllMocks();
 });
@@ -40,6 +50,62 @@ afterEach(() => {
 function click(name: string) {
   fireEvent.click(screen.getByRole('button', { name }));
 }
+
+function resizeViewport(compact: boolean) {
+  act(() => {
+    media.matches = compact;
+    media.dispatchEvent(new window.Event('change'));
+  });
+}
+
+test('group creation distinguishes copies by their current position and keeps the selected ID on resize', () => {
+  const items = createLayout<Widget>([widget('orders', 'original')]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  click('Настроить «Заказы»');
+  click('Дублировать');
+  const copy = readDashboard().dashboard.items[1];
+  click('Создать группу');
+  const form = within(screen.getByRole('dialog'));
+  const choice = (column: number) =>
+    form.getByRole('checkbox', {
+      name: `Заказы · столбец ${column}, строка 1`,
+    });
+  expect(choice(1)).not.toBeChecked();
+  fireEvent.click(choice(2));
+  resizeViewport(false);
+  expect(choice(1)).not.toBeChecked();
+  expect(choice(4)).toBeChecked();
+  fireEvent.click(form.getByRole('button', { name: 'Создать группу' }));
+  expect(readDashboard().dashboard.items).toMatchObject([
+    { i: 'original' },
+    { children: [{ i: copy.i, payload: { name: 'Заказы' } }] },
+  ]);
+});
+
+test('move destinations distinguish same-named groups at both widths', () => {
+  const items = createLayout<Widget>([
+    group('first', 'Отчёты'),
+    group('second', 'Отчёты'),
+    widget('orders', 'orders'),
+  ]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  click('Настроить «Заказы»');
+  const target = (column: number, row: number) =>
+    screen.getByRole('button', {
+      name: `В группу «Отчёты» · столбец ${column}, строка ${row}`,
+    });
+  expect(target(1, 1)).toBeEnabled();
+  expect(target(1, 6)).toBeEnabled();
+  resizeViewport(false);
+  expect(target(1, 1)).toBeEnabled();
+  fireEvent.click(target(7, 1));
+  expect(readDashboard().dashboard.items).toMatchObject([
+    { children: [], i: 'first' },
+    { children: [{ i: 'orders' }], i: 'second' },
+  ]);
+});
 
 test('resize buttons follow widget and group names after creation and renaming', () => {
   writeDashboard({ ...example, items: [] });
@@ -162,6 +228,219 @@ function toggleGridOption(name: string) {
   click('Применить');
 }
 
+test('collision prevention blocks swaps and resizing into another card after reload', () => {
+  const items = createLayout<Widget>([
+    widget('orders', 'orders'),
+    widget('revenue', 'revenue'),
+  ]);
+  writeDashboard({ ...example, items });
+  const page = render(<DemoRouter />);
+  toggleGridOption('Запретить пересечения');
+  page.unmount();
+  render(<DemoRouter />);
+  function step(name: string) {
+    const handle = screen.getByRole('button', { name });
+    for (const key of ['Enter', 'ArrowRight', 'Enter'])
+      fireEvent.keyDown(handle, { key });
+  }
+  const move = 'Переместить «Заказы»';
+  step(move);
+  step('Изменить размер «Заказы» снизу справа');
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+  expect(compactLayout(readDashboard().dashboard.items)).toMatchObject([
+    { w: 1, x: 0 },
+    { w: 1, x: 1 },
+  ]);
+  toggleGridOption('Запретить пересечения');
+  step(move);
+  expect(compactLayout(readDashboard().dashboard.items)).toMatchObject([
+    { w: 1, x: 1 },
+    { w: 1, x: 0 },
+  ]);
+});
+
+test('menu moves and copies respect collision prevention when a group needs more rows', () => {
+  media.matches = false;
+  const children = createLayout<Widget>([
+    { ...widget('orders', 'orders'), h: 3, w: 6 },
+  ]);
+  const items = createLayout<Widget>([
+    { ...group('section', 'Секция'), children, h: 3, x: 0, y: 0 },
+    { ...widget('average', 'below'), x: 0, y: 3 },
+    { ...widget('revenue', 'revenue'), x: 6, y: 0 },
+  ]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  const destination = () =>
+    screen.getByRole('button', { name: /В группу «Секция»/ });
+  click('Настроить «Выручка»');
+  expect(destination()).toBeEnabled();
+  click('Закрыть');
+  toggleGridOption('Запретить пересечения');
+  click('Настроить «Выручка»');
+  expect(destination()).toBeDisabled();
+  click('Закрыть');
+  click('Настроить «Заказы»');
+  click('Дублировать');
+  expect(readDashboard().dashboard.items).toMatchObject([
+    { children: [{ i: 'orders' }], h: 3 },
+    { i: 'below', y: 3 },
+    { i: 'revenue' },
+    { payload: { kind: 'orders' } },
+  ]);
+});
+
+test('a compact copy uses visible group collisions and preserves both widget sizes', () => {
+  const children = createLayout<Widget>([
+    {
+      ...widget('orders', 'orders'),
+      payload: {
+        compact: { h: 3, w: 2, x: 0, y: 0 },
+        kind: 'orders',
+        name: 'Заказы',
+      },
+    },
+  ]);
+  const section = {
+    ...group('section', 'Секция'),
+    children,
+    compact: { h: 3, w: 2, x: 0, y: 0 },
+  };
+  const items = createLayout<Widget>([
+    section,
+    {
+      ...widget('average', 'below'),
+      payload: {
+        compact: { h: 2, w: 1, x: 0, y: 3 },
+        kind: 'average',
+        name: 'Средний чек',
+      },
+    },
+  ]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  const duplicate = () => {
+    click('Настроить «Заказы»');
+    click('Дублировать');
+    const { dashboard, status } = readDashboard();
+    expect(status).toBe('restored');
+    return dashboard.items;
+  };
+  toggleGridOption('Запретить пересечения');
+  const blocked = duplicate();
+  expect(compactLayout(blocked)).toMatchObject([
+    { children: [{ i: 'orders' }], h: 3, i: 'section', y: 0 },
+    { i: 'below', y: 3 },
+    { h: 3, payload: { kind: 'orders' }, w: 2, y: 5 },
+  ]);
+  expect(blocked[2]).toMatchObject({ h: 2, w: 3 });
+  click('Отменить');
+  toggleGridOption('Запретить пересечения');
+  const accepted = duplicate();
+  expect(compactLayout(accepted)).toMatchObject([
+    {
+      children: [{ i: 'orders' }, { h: 3, w: 2, y: 3 }],
+      h: 6,
+      i: 'section',
+      y: 0,
+    },
+    { i: 'below', y: 6 },
+  ]);
+  expect(accepted[0].children?.[1]).toMatchObject({ h: 2, w: 3, x: 3 });
+});
+
+test('a menu move scrolls to the unmounted destination group and restores widget focus', async () => {
+  const section = {
+    ...group('section', 'Секция'),
+    compact: { h: 5, w: 2, x: 0, y: 40 },
+  };
+  const items = createLayout<Widget>([widget('orders', 'orders'), section]);
+  writeDashboard({ ...example, items });
+  let offset = 0;
+  rs.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
+    function (this: HTMLElement) {
+      const rows = Number(this.style.getPropertyValue('--board-rows')) || 1;
+      return new DOMRect(0, -offset, 600, rows * 79 - 12);
+    },
+  );
+  const scroll = rs.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  const page = render(<DemoRouter />);
+  const groupNode = () =>
+    document.querySelector('[data-board-group="section"]');
+  expect(groupNode()).toBeInTheDocument();
+  toggleGridOption('Виртуализация');
+  expect(groupNode()).toBeNull();
+  click('Отменить');
+  expect(groupNode()).toBeInTheDocument();
+  click('Повторить');
+  page.unmount();
+  render(<DemoRouter />);
+  expect(groupNode()).toBeNull();
+  const settings = 'Настроить «Заказы»';
+  click(settings);
+  click('В группу «Секция»');
+  offset = 40 * 79 - 12;
+  expect(scroll).toHaveBeenCalledWith({ top: offset });
+  fireEvent.scroll(window);
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: settings })).toHaveFocus(),
+  );
+  expect(document.activeElement?.closest('[data-board-group]')).toBe(
+    groupNode(),
+  );
+  click(settings);
+  click('Удалить виджет');
+  expect(
+    screen.getByRole('button', { name: 'Настроить группу «Секция»' }),
+  ).toHaveFocus();
+});
+
+for (const compact of [false, true]) {
+  test(`moving a child grows only the active ${compact ? 'compact' : 'desktop'} group when enabled`, () => {
+    writeDashboard(groupedExample);
+    media.matches = compact;
+    const page = render(<DemoRouter />);
+    function moveDown() {
+      const button = screen.getByRole('button', {
+        name: 'Переместить «Динамика выручки»',
+      });
+      for (const key of ['Enter', 'ArrowDown', 'Enter'])
+        fireEvent.keyDown(button, { key });
+    }
+    function checkLayout(grown: boolean) {
+      const { dashboard, status } = readDashboard();
+      expect(status).toBe('restored');
+      for (const small of [false, true]) {
+        const items = small ? compactLayout(dashboard.items) : dashboard.items;
+        const delta = grown && small === compact ? 1 : 0;
+        const finance = items.find((item) => item.i === 'finance');
+        expect(finance?.h).toBe(6 + delta);
+        expect(finance?.children?.find((item) => item.i === 'dynamic')?.y).toBe(
+          2 + delta,
+        );
+        const below = small ? 'channels' : 'recent';
+        expect(items.find((item) => item.i === below)?.y).toBe(6 + delta);
+      }
+    }
+
+    moveDown();
+    checkLayout(false);
+    expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+    toggleGridOption('Автоматически увеличивать высоту групп');
+    moveDown();
+    checkLayout(true);
+    click('Отменить');
+    checkLayout(false);
+    click('Повторить');
+    page.unmount();
+    render(<DemoRouter />);
+    checkLayout(true);
+    expect(document.querySelector('[data-board-group="finance"]')).toHaveStyle({
+      '--board-card-height': '7',
+    });
+  });
+}
+
 test('vertical compaction closes gaps above and inside groups on both layouts in one undo step', () => {
   writeOffsetGroup();
   const page = render(<DemoRouter />);
@@ -258,6 +537,57 @@ test('ungrouping on mobile keeps both pinned offsets through undo, redo and relo
   render(<DemoRouter />);
   checkUngrouped();
   expect(screen.getByRole('heading', { name: 'Заказы' })).toBeVisible();
+});
+
+test('menu moves can reuse the vacated rows when vertical compaction is enabled', () => {
+  const section = {
+    ...group('section', 'Отчёты'),
+    compact: { h: 3, w: 2, x: 0, y: 4 },
+    h: 3,
+    x: 0,
+    y: 4,
+  };
+  const items = createLayout<Widget>([
+    { ...widget('dynamic', 'chart'), x: 0, y: 0 },
+    section,
+    { ...widget('orders', 'pin'), static: true, x: 0, y: 7 },
+  ]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  click('Настроить «Динамика выручки»');
+  expect(
+    screen.getByRole('button', { name: /В группу «Отчёты»/ }),
+  ).toBeDisabled();
+  click('Закрыть');
+  toggleGridOption('Вертикальное схлопывание');
+  click('Настроить «Динамика выручки»');
+  click('В группу «Отчёты»');
+  expect(compactLayout(readDashboard().dashboard.items)).toMatchObject([
+    { children: [{ i: 'chart' }], h: 4, i: 'section', y: 0 },
+    { i: 'pin', static: true, y: 7 },
+  ]);
+});
+
+test('a mobile transfer grows a desktop group in place through undo and redo', () => {
+  const items = createLayout<Widget>([
+    { ...group('section', 'Отчёты'), h: 3, x: 6, y: 8 },
+    { ...widget('dynamic', 'chart'), x: 0, y: 0 },
+  ]);
+  writeDashboard({ ...example, items });
+  render(<DemoRouter />);
+  click('Настроить «Динамика выручки»');
+  click('В группу «Отчёты»');
+  const grown = { children: [{ i: 'chart' }], h: 4, w: 6, x: 6, y: 8 };
+  expect(readDashboard().dashboard.items).toMatchObject([grown]);
+  click('Отменить');
+  expect(readDashboard().dashboard.items[0]).toMatchObject({
+    children: [],
+    h: 3,
+    x: 6,
+    y: 8,
+  });
+  click('Повторить');
+  expect(readDashboard().dashboard.items).toMatchObject([grown]);
 });
 
 test('menu and drag both reject a transfer that would move a pinned desktop group', () => {

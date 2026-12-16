@@ -227,6 +227,66 @@ test('catalog previews do not edit data, and drop inside a group changes its roo
   expect(items[0].children).toEqual([tile]);
 });
 
+test('catalog auto-placement fits widths implied by the final height and aspect ratio', () => {
+  const onChange = rs.fn();
+  const chart = { aspectRatio: 2, h: 2, i: 'chart' };
+  const board = (autoPlaceOnDrop: boolean, override = false) => (
+    <BoardGrid
+      autoPlaceOnDrop={autoPlaceOnDrop}
+      cols={2}
+      dropConfig={{
+        item: override ? { ...chart, h: 1 } : chart,
+        onDragOver: override ? () => ({ h: 2 }) : undefined,
+      }}
+      onChange={onChange}
+    />
+  );
+  const { rerender } = render(board(false));
+  const target = measure();
+  external(target, 'dragover');
+  expect(target).toHaveAttribute('data-board-drop', 'blocked');
+  external(target, 'drop');
+  expect(onChange).not.toHaveBeenCalled();
+  for (const override of [false, true]) {
+    rerender(board(true, override));
+    external(target, 'dragover');
+    expect(target).toHaveAttribute('data-board-drop', 'allowed');
+    expect(target.querySelector('[data-board-placeholder]')).toHaveStyle({
+      '--board-card-height': '1',
+      '--board-card-width': '2',
+    });
+    external(target, 'drop');
+    expect(onChange).toHaveBeenLastCalledWith([
+      { ...chart, h: 1, w: 2, x: 0, y: 0 },
+    ]);
+  }
+  expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test('catalog auto-placement centers the fitted height under the pointer', () => {
+  const onChange = rs.fn();
+  const item = { aspectRatio: 2, h: 4, i: 'chart' };
+  render(
+    <BoardGrid
+      autoPlaceOnDrop
+      cols={2}
+      dropConfig={{ item }}
+      onChange={onChange}
+      rows={4}
+    />,
+  );
+  const target = measure();
+  external(target, 'dragover', 200, 175);
+  expect(target.querySelector('[data-board-placeholder]')).toHaveStyle({
+    '--board-card-height': '1',
+    '--board-card-position-y': '3',
+  });
+  external(target, 'drop', 200, 175);
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([
+    { ...item, h: 1, w: 2, x: 0, y: 3 },
+  ]);
+});
+
 test('external drops recheck permissions, clear previews and ignore disabled, invalid and duplicate cards', () => {
   const onChange = rs.fn();
   const onDrop = rs.fn();
@@ -273,9 +333,9 @@ test('switching layout keys invalidates native dragover and drop through the end
   const grid = (key: string) => (
     <BoardGrid
       cols={4}
+      dropConfig={{ item: { i: 'new' } }}
       layoutKey={key}
       layouts={[{ i: key }]}
-      dropConfig={{ item: { i: 'new' } }}
       onChange={onChange}
       onDrop={onDrop}
     />
@@ -306,6 +366,186 @@ test('switching layout keys invalidates native dragover and drop through the end
     { i: 'new' },
   ]);
 });
+
+test('a cancelled local catalog drag stays cancelled when leaving and re-entering the document', () => {
+  const onChange = rs.fn();
+  const board = (key: string) => (
+    <BoardGrid
+      dropConfig={{ item: { i: 'new' } }}
+      layoutKey={key}
+      onChange={onChange}
+    />
+  );
+  const { rerender } = render(board('wide'));
+  const target = measure();
+  external(document.body, 'dragstart');
+  external(target, 'dragover');
+  rerender(board('small'));
+  external(target, 'dragleave');
+  external(target, 'dragenter');
+  external(target, 'dragover');
+  expect(target).not.toHaveAttribute('data-board-drop');
+  external(target, 'drop');
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('Escape cancels the entire catalog gesture, including a late dragover and drop', () => {
+  const onChange = rs.fn();
+  const onDrop = rs.fn();
+  render(
+    <BoardGrid
+      dropConfig={{ item: { i: 'new' } }}
+      onChange={onChange}
+      onDrop={onDrop}
+    />,
+  );
+  const target = measure();
+  external(document.body, 'dragstart');
+  external(target, 'dragover');
+  expect(target).toHaveAttribute('data-board-drop', 'allowed');
+  fireEvent.keyDown(document, { key: 'Escape' });
+  external(target, 'dragover');
+  expect(target).not.toHaveAttribute('data-board-drop');
+  expect(target.querySelector('[data-board-placeholder]')).toBeNull();
+  external(target, 'drop');
+  expect(onDrop).not.toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  external(document.body, 'dragstart');
+  external(target, 'drop');
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('dragend while read-only allows the next drag from another window', () => {
+  const onChange = rs.fn();
+  const board = (readOnly: boolean) => (
+    <BoardGrid
+      dropConfig={{ item: { i: 'new' } }}
+      onChange={onChange}
+      readOnly={readOnly}
+    />
+  );
+  const { rerender } = render(board(false));
+  const target = measure();
+  external(document.body, 'dragstart');
+  external(target, 'dragover');
+  rerender(board(true));
+  expect(target).not.toHaveAttribute('data-board-drop');
+  external(document.body, 'dragend');
+  rerender(board(false));
+  external(target, 'dragover');
+  expect(target).toHaveAttribute('data-board-drop', 'allowed');
+  external(target, 'drop');
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+test('a new drag from another window is accepted after a cancelled drag ends outside the grid', () => {
+  const onChange = rs.fn();
+  const board = (key: string) => (
+    <BoardGrid
+      dropConfig={{ item: { i: 'new' } }}
+      layoutKey={key}
+      onChange={onChange}
+    />
+  );
+  const { rerender } = render(board('wide'));
+  const target = measure();
+  external(target, 'dragover');
+  rerender(board('small'));
+  fireEvent(
+    target,
+    new MouseEvent('dragleave', {
+      bubbles: true,
+      relatedTarget: document.body,
+    }),
+  );
+  external(target, 'dragover');
+  expect(target).not.toHaveAttribute('data-board-drop');
+  // Only the source window gets dragend. When the destination rejects a
+  // drag, the last event in this document can be a leave outside the grid.
+  external(document.body, 'dragleave');
+  external(target, 'dragenter');
+  external(target, 'dragover');
+  expect(target).toHaveAttribute('data-board-drop', 'allowed');
+  external(target, 'drop');
+  expect(onChange).toHaveBeenCalledTimes(1);
+});
+
+for (const nested of [false, true]) {
+  for (const [reason, overrides] of [
+    ['changing the layout', { layoutKey: 'narrow' }],
+    ['changing the column count', { cols: 6 }],
+    ['locking the receiver', { readOnly: true }],
+    ['unlinking the receiver', { transferGroup: 'other' }],
+  ] as const) {
+    test(`${reason} cancels a pending transfer to a ${nested ? 'group' : 'board'}`, () => {
+      const send = rs.fn();
+      const receive = rs.fn();
+      const stop = rs.fn();
+      const props = { cols: 4, rows: 2, transferGroup: 'pair' };
+      const layouts = nested ? [{ children: [], i: 'group', w: 4 }] : [];
+      const boards = (changed = false) => (
+        <>
+          <BoardGrid
+            {...props}
+            group="source"
+            layouts={[tile]}
+            onChange={send}
+            onDragStop={stop}
+          />
+          <BoardGrid
+            {...props}
+            group="receiver"
+            layoutKey="wide"
+            layouts={layouts}
+            onChange={receive}
+            {...(changed && overrides)}
+          />
+        </>
+      );
+      const { rerender } = render(boards());
+      const source = measure('source');
+      const target = measure(nested ? 'group' : 'receiver');
+      const button = screen.getByRole('button', { name: 'Переместить a' });
+      let hit = target;
+      const original = Object.getOwnPropertyDescriptor(
+        document,
+        'elementFromPoint',
+      );
+      Object.defineProperty(document, 'elementFromPoint', {
+        configurable: true,
+        value: () => hit,
+      });
+      try {
+        fireEvent.pointerDown(button, pointer(50));
+        fireEvent.pointerMove(window, pointer(150));
+        rerender(boards());
+        expect(target).toHaveAttribute('data-board-drop', 'allowed');
+        rerender(boards(true));
+        expect(target).not.toHaveAttribute('data-board-drop');
+        expect(stop).toHaveBeenCalledTimes(1);
+        expect(stop.mock.calls[0][0]).toMatchObject({ cancelled: true });
+        rerender(boards());
+        fireEvent.pointerUp(window, pointer(150));
+        expect(send).not.toHaveBeenCalled();
+        expect(receive).not.toHaveBeenCalled();
+
+        // Changing an old destination must not affect a gesture that left it.
+        fireEvent.pointerDown(button, pointer(50));
+        fireEvent.pointerMove(window, pointer(150));
+        hit = source;
+        fireEvent.pointerMove(window, pointer(250));
+        rerender(boards(true));
+        fireEvent.pointerUp(window, pointer(250));
+        expect(send).toHaveBeenCalledExactlyOnceWith([{ ...tile, x: 2 }]);
+        expect(receive).not.toHaveBeenCalled();
+      } finally {
+        if (original)
+          Object.defineProperty(document, 'elementFromPoint', original);
+        else Reflect.deleteProperty(document, 'elementFromPoint');
+      }
+    });
+  }
+}
 
 test('useBoardGrid applies toolbar actions and exposes live keyboard state', () => {
   const initial: LayoutItem[] = [
@@ -380,11 +620,11 @@ test('a controlled owner receives cumulative commands from one toolbar event', (
   });
   expect(result.current.layouts[0]).toMatchObject({ h: 2, w: 2, x: 2 });
   act(() => {
-    result.current.setLayouts([tile, { i: 'group', children: [], x: 4 }]);
+    result.current.setLayouts([tile, { children: [], i: 'group', x: 4 }]);
     result.current.transfer('a', { to: ['group'] });
   });
   expect(result.current.layouts).toMatchObject([
-    { i: 'group', children: [tile] },
+    { children: [tile], i: 'group' },
   ]);
 });
 
@@ -572,44 +812,72 @@ test('a horizontal group can compact into a row the dragged card has left', () =
   ]);
 });
 
-test('drag events use the receiving cell when two targets occupy one source step', () => {
-  const onDrag = rs.fn();
-  const onChange = rs.fn();
-  render(
-    <>
-      <BoardGrid
-        cols={2}
-        group="from"
-        layouts={[tile]}
-        onChange={rs.fn()}
-        onDrag={onDrag}
-        transferGroup="pair"
-      />
-      <BoardGrid cols={8} group="to" onChange={onChange} transferGroup="pair" />
-    </>,
-  );
-  measure('from');
-  const to = measure('to');
-  rs.mocked(to.getBoundingClientRect).mockReturnValue(
-    new DOMRect(400, 0, 400, 200),
-  );
-  const hit = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
-  Object.defineProperty(document, 'elementFromPoint', {
-    configurable: true,
-    value: () => to,
-  });
-  try {
-    fireEvent.pointerDown(
-      screen.getByRole('button', { name: 'Переместить a' }),
-      pointer(20),
+for (const [name, release, expected] of [
+  ['drag events use the receiving cell within a single source step', 480, 1],
+  ['a new release point selects the final receiving cell', 530, 2],
+  [
+    'a changed constraint cannot silently redirect the preview on release',
+    480,
+    null,
+  ],
+] as const) {
+  test(name, () => {
+    const onDrag = rs.fn();
+    const onChange = rs.fn();
+    const send = rs.fn();
+    const stop = rs.fn();
+    let redirect = false;
+    render(
+      <>
+        <BoardGrid
+          cols={2}
+          group="from"
+          layouts={[tile]}
+          onChange={send}
+          onDrag={onDrag}
+          onDragStop={stop}
+          transferGroup="pair"
+        />
+        <BoardGrid
+          cols={8}
+          constrainPosition={(p) => (redirect ? { ...p, x: 0 } : p)}
+          group="to"
+          onChange={onChange}
+          transferGroup="pair"
+        />
+      </>,
     );
-    fireEvent.pointerMove(window, pointer(430));
-    fireEvent.pointerMove(window, pointer(480));
-    fireEvent.pointerUp(window, pointer(480));
-  } finally {
-    if (hit) Object.defineProperty(document, 'elementFromPoint', hit);
-    else Reflect.deleteProperty(document, 'elementFromPoint');
-  }
-  expect(onDrag.mock.calls.map(([event]) => event.item.x)).toEqual([0, 1]);
-  expect(onChange.mock.calls[0][0][0].x).toBe(1);
-});
+    measure('from');
+    const to = measure('to');
+    rs.mocked(to.getBoundingClientRect).mockReturnValue(
+      new DOMRect(400, 0, 400, 200),
+    );
+    const hit = Object.getOwnPropertyDescriptor(document, 'elementFromPoint');
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: () => to,
+    });
+    try {
+      fireEvent.pointerDown(
+        screen.getByRole('button', { name: 'Переместить a' }),
+        pointer(20),
+      );
+      fireEvent.pointerMove(window, pointer(430));
+      fireEvent.pointerMove(window, pointer(480));
+      redirect = expected === null;
+      fireEvent.pointerUp(window, pointer(release));
+    } finally {
+      if (hit) Object.defineProperty(document, 'elementFromPoint', hit);
+      else Reflect.deleteProperty(document, 'elementFromPoint');
+    }
+    expect(onDrag.mock.calls.map(([event]) => event.item.x)).toEqual([0, 1]);
+    if (expected === null) {
+      expect(send).not.toHaveBeenCalled();
+      expect(onChange).not.toHaveBeenCalled();
+      expect(stop.mock.calls[0][0]).toMatchObject({ cancelled: true });
+      return;
+    }
+    expect(onChange.mock.calls[0][0][0].x).toBe(expected);
+    expect(send).toHaveBeenCalledExactlyOnceWith([]);
+  });
+}

@@ -5,7 +5,7 @@ import { type Card, editCard, ungroup } from '../../model/dashboard';
 import { useDashboard } from './context';
 
 export function CardSettings({ card }: { card: Card }) {
-  const { add, canDrop, closeDialog, cols, commitLayout, layouts } =
+  const { add, canDrop, closeDialog, cols, commitLayout, current, layouts } =
     useDashboard();
 
   function edit(update: (item: Card) => Card | null) {
@@ -70,6 +70,8 @@ export function CardSettings({ card }: { card: Card }) {
           cols={cols}
           items={layouts}
           onMove={(next) => commitLayout(next, card.i)}
+          preventCollision={current.grid.preventCollision}
+          verticalCompact={current.grid.verticalCompact}
         />
       )}
     </>

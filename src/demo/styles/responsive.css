@@ -74,6 +74,11 @@
   .history {
     gap: 2px;
   }
+  .grid-tools,
+  .preset,
+  .preset select {
+    min-width: 0;
+  }
 }
 @media (max-width: 760px) {
   .shell {
@@ -135,7 +140,6 @@
   }
   .preset select {
     width: calc(100% + 18px);
-    min-width: max-content;
   }
 }
 @media (max-width: 520px) {
@@ -179,11 +183,13 @@
 }
 @media (max-width: 370px) {
   .grid-tools button svg,
+  .preset svg:first-child,
   .actions svg:first-child,
   .tools .btn svg,
   .summary .icon-tile {
     display: none;
   }
+  .preset select,
   .period select {
     padding-left: 8px;
   }

@@ -6,3 +6,4 @@ import './browser/grid.ts';
 import './browser/handles.ts';
 import './browser/scroll.ts';
 import './browser/storage.ts';
+import './browser/virtualization.ts';

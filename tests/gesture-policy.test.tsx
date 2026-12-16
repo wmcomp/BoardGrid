@@ -1,6 +1,10 @@
 import { expect, rs, test } from '@rstest/core';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { BoardGrid, type BoardGridProps } from '../src/components/BoardGrid';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import {
+  BoardDragHandle,
+  BoardGrid,
+  type BoardGridProps,
+} from '../src/components/BoardGrid';
 
 const tile = { h: 1, i: 'a', w: 1, x: 0, y: 0 };
 
@@ -29,6 +33,38 @@ function start(input: 'keyboard' | 'pointer', resize: boolean) {
 }
 
 for (const input of ['keyboard', 'pointer'] as const) {
+  test(`${input} cancels when a custom handle unmounts without a blur or pointer cancellation`, async () => {
+    const onChange = rs.fn();
+    const stop = rs.fn();
+    const board = (visible: boolean) => (
+      <BoardGrid
+        cols={4}
+        customHandle
+        layouts={[tile]}
+        onChange={onChange}
+        onDragStop={stop}
+        renderItem={() => visible && <BoardDragHandle />}
+        rows={2}
+      />
+    );
+    const { container, rerender } = render(board(true));
+    const release = start(input, false);
+    const card = container.querySelector('[data-board-card]');
+    expect(card).toHaveStyle({ '--board-card-position-x': '1' });
+    await act(async () => rerender(board(false)));
+    expect(card).not.toHaveAttribute('data-board-active');
+    expect(card).toHaveStyle({ '--board-card-position-x': '0' });
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop.mock.calls[0][0]).toMatchObject({ cancelled: true });
+    rerender(board(true));
+    if (input === 'pointer') release();
+    const handle = screen.getByRole('button', { name: 'Переместить a' });
+    fireEvent.click(handle);
+    expect(handle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.keyDown(handle, { key: 'Escape' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   test(`${input} rechecks a stable callback on confirmation`, () => {
     const onChange = rs.fn();
     const stop = rs.fn();
@@ -36,11 +72,11 @@ for (const input of ['keyboard', 'pointer'] as const) {
     render(
       <BoardGrid
         cols={4}
-        layouts={[tile]}
-        rows={2}
         constrainPosition={(point) => (allowed ? point : null)}
+        layouts={[tile]}
         onChange={onChange}
         onDragStop={stop}
+        rows={2}
       />,
     );
     const release = start(input, false);
@@ -112,6 +148,27 @@ for (const input of ['keyboard', 'pointer'] as const) {
     expect(onChange).toHaveBeenCalledExactlyOnceWith([{ ...tile, x: 2 }]);
   });
 }
+
+test('disabling the fieldset cancels the pending keyboard edit even without blur', async () => {
+  const onChange = rs.fn();
+  const stop = rs.fn();
+  const { container } = render(
+    <fieldset>
+      <BoardGrid layouts={[tile]} onChange={onChange} onDragStop={stop} />
+    </fieldset>,
+  );
+  const release = start('keyboard', false);
+  const fieldset = container.querySelector('fieldset');
+  if (!fieldset) throw new Error('Missing fieldset');
+  await act(async () => {
+    fieldset.disabled = true;
+  });
+  fieldset.disabled = false;
+  expect(stop).toHaveBeenCalledTimes(1);
+  expect(stop.mock.calls[0][0]).toMatchObject({ cancelled: true });
+  release();
+  expect(onChange).not.toHaveBeenCalled();
+});
 
 test('a skipped resize frame retains the latest requested offset for validation', () => {
   const onChange = rs.fn();

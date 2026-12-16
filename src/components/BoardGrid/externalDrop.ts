@@ -1,4 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
+import { groupGridSelector } from './constant.js';
 import { type DropContext, itemAt } from './events.js';
 import type { Surface } from './interaction.js';
 import { normalizeItem } from './layout.js';
@@ -36,22 +37,22 @@ function planDrop<T extends object>(
   if (!input) return;
   // Catalog data is untrusted geometry. Do not import coordinates or parse
   // DataTransfer contents implicitly. Only the caller can supply the model.
+  const h = size?.h ?? input.h;
+  const w = size?.w ?? input.w;
+  // Only automatic slot widths depend on the destination. A supplied or
+  // ratio-derived width is fitted by planTransfer under the drop policy.
+  const intrinsicWidth =
+    w !== undefined || (h !== undefined && input.aspectRatio !== undefined);
   let card: LayoutItem<T>;
   try {
-    card = normalizeItem<T>(
-      { ...input, h: size?.h ?? input.h, w: size?.w ?? input.w },
-      grid.items.length,
-      {
-        cols: Math.max(cols, size?.w ?? input.w ?? 1),
-        itemsPerRow: path.length ? undefined : board.options.itemsPerRow,
-      },
-    );
+    card = normalizeItem<T>({ ...input, h, w }, grid.items.length, {
+      cols: intrinsicWidth ? Number.MAX_SAFE_INTEGER : cols,
+      itemsPerRow: path.length ? undefined : board.options.itemsPerRow,
+    });
   } catch (error) {
     if (error instanceof RangeError) return;
     throw error;
   }
-  const position = dropPosition(element, grid, point, card);
-  if (!position) return;
   const plan = planTransfer(
     [card],
     board.items,
@@ -59,11 +60,11 @@ function planDrop<T extends object>(
     {
       ...board.options,
       autoPlace: board.autoPlaceOnDrop,
-      position,
       to: path,
     },
     board.options,
     true,
+    (fitted) => dropPosition(element, grid, point, fitted),
   );
   if (!plan || board.canDrop?.(plan.result) === false) return;
   const item = itemAt(plan.result, path, card.i);
@@ -88,12 +89,13 @@ export function useExternalDrop<T extends object>(
   const [preview, setPreview] = useState<Placeholder<T>>();
   // Native dragover continues firing after a breakpoint change, including
   // one last time on release. Remember cancellation across listener changes.
-  const native = useRef<'idle' | 'dragging' | 'cancelled'>('idle');
+  const native = useRef<{ local: boolean; cancelled: boolean } | null>(null);
 
   useLayoutEffect(() => {
     const root = ref.current;
-    if (!enabled || !root) return;
+    if (!root || (!enabled && !native.current)) return;
     const doc = root.ownerDocument;
+    const view = doc.defaultView ?? window;
     let target: Element | undefined;
     let contact: { id: number; source: Element } | undefined;
     function clear() {
@@ -107,12 +109,19 @@ export function useExternalDrop<T extends object>(
       clear();
     }
     function startDrag() {
-      native.current = 'dragging';
+      native.current = { cancelled: false, local: true };
       cancel();
     }
     function endDrag() {
-      native.current = 'idle';
+      native.current = null;
       cancel();
+      if (!enabled) stopWatchingEnd();
+    }
+    function leaveDocument(event: DragEvent) {
+      // For a drag from another window we never receive dragend. A rejected
+      // drop also skips drop, leaving only dragleave with no next target.
+      if (native.current && !native.current.local && !event.relatedTarget)
+        endDrag();
     }
     function receive(
       event: DragEvent | TouchEvent,
@@ -121,11 +130,11 @@ export function useExternalDrop<T extends object>(
       commit: boolean,
     ) {
       const area =
-        hit instanceof Element
+        hit instanceof view.Element
           ? hit.closest('[data-board-grid], [data-board-group]')
           : null;
       const element = area?.hasAttribute('data-board-group')
-        ? area.querySelector('[data-board-grid]')
+        ? area.querySelector(groupGridSelector)
         : area;
       if (target !== element) clear();
       if (!root || !element || !root.contains(element)) return;
@@ -151,18 +160,18 @@ export function useExternalDrop<T extends object>(
     }
     function drag(event: DragEvent) {
       if (event.defaultPrevented) return clear();
-      if (native.current === 'cancelled') {
+      if (native.current?.cancelled) {
         if (event.cancelable) event.preventDefault();
         if (event.dataTransfer) event.dataTransfer.dropEffect = 'none';
         return;
       }
       // Drags from another window have no dragstart in this document.
-      native.current = 'dragging';
+      native.current ??= { cancelled: false, local: false };
       receive(event, event.target, event, event.type === 'drop');
     }
     function leave(event: DragEvent) {
       if (
-        !(event.relatedTarget instanceof Node) ||
+        !(event.relatedTarget instanceof view.Node) ||
         !target?.contains(event.relatedTarget)
       )
         clear();
@@ -171,7 +180,7 @@ export function useExternalDrop<T extends object>(
       if (
         !selector ||
         event.touches.length !== 1 ||
-        !(event.target instanceof Element)
+        !(event.target instanceof view.Element)
       ) {
         cancel();
         return;
@@ -197,16 +206,28 @@ export function useExternalDrop<T extends object>(
       if (end) cancel();
     }
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') cancel();
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (native.current) native.current.cancelled = true;
+      cancel();
     }
+    // A cancelled drag can end while the board is read-only. Observe that
+    // end so the next drag from another window starts with a clean slate.
+    function stopWatchingEnd() {
+      doc.removeEventListener('dragend', endDrag, true);
+      doc.removeEventListener('dragleave', leaveDocument, true);
+      doc.removeEventListener('drop', endDrag);
+      view.removeEventListener('blur', endDrag);
+    }
+    doc.addEventListener('dragend', endDrag, true);
+    doc.addEventListener('dragleave', leaveDocument, true);
+    doc.addEventListener('drop', endDrag);
+    view.addEventListener('blur', endDrag);
+    if (!enabled) return stopWatchingEnd;
     root.addEventListener('dragover', drag);
     root.addEventListener('drop', drag);
     root.addEventListener('dragleave', leave);
     doc.addEventListener('dragstart', startDrag, true);
-    doc.addEventListener('dragend', endDrag, true);
-    doc.addEventListener('drop', endDrag);
     doc.addEventListener('keydown', onKeyDown);
-    window.addEventListener('blur', endDrag);
     if (selector) {
       doc.addEventListener('touchstart', touchStart);
       doc.addEventListener('touchmove', touch, { passive: false });
@@ -214,16 +235,14 @@ export function useExternalDrop<T extends object>(
       doc.addEventListener('touchcancel', cancel);
     }
     return () => {
-      if (native.current === 'dragging') native.current = 'cancelled';
+      if (native.current) native.current.cancelled = true;
       cancel();
       root.removeEventListener('dragover', drag);
       root.removeEventListener('drop', drag);
       root.removeEventListener('dragleave', leave);
       doc.removeEventListener('dragstart', startDrag, true);
-      doc.removeEventListener('dragend', endDrag, true);
-      doc.removeEventListener('drop', endDrag);
+      stopWatchingEnd();
       doc.removeEventListener('keydown', onKeyDown);
-      window.removeEventListener('blur', endDrag);
       doc.removeEventListener('touchstart', touchStart);
       doc.removeEventListener('touchmove', touch);
       doc.removeEventListener('touchend', touch);

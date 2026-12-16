@@ -98,6 +98,84 @@ function reorder<T extends object>(
   return moved;
 }
 
+// A wide chart cannot move into one of two smaller cards' slots alone.
+// Exchange the adjacent rows (or columns) together, within their original
+// rectangle. This works even when the grid has no spare rows.
+function exchange<T extends object>(
+  others: LayoutItem<T>[],
+  source: LayoutItem<T>,
+  target: LayoutItem<T>,
+  hits: LayoutItem<T>[],
+  keepGroupTargets: boolean,
+) {
+  const neighbor = hits[0];
+  if (!neighbor) return null;
+  const protectedGroup = (item: LayoutItem<T>) =>
+    keepGroupTargets && !source.children && item.children;
+  if (source.x !== target.x && source.y !== target.y) {
+    // A diagonal drop has no single axis along which to shift a row.
+    if (
+      protectedGroup(neighbor) ||
+      neighbor.x !== target.x ||
+      neighbor.y !== target.y ||
+      neighbor.w !== source.w ||
+      neighbor.h !== source.h
+    )
+      return null;
+    return new Map([
+      [source.i, target],
+      [neighbor.i, { ...neighbor, x: source.x, y: source.y }],
+    ]);
+  }
+
+  const horizontal = source.y === target.y;
+  const axis = horizontal ? 'x' : 'y';
+  const size = horizontal ? 'w' : 'h';
+  const cross = horizontal ? 'y' : 'x';
+  const breadth = horizontal ? 'h' : 'w';
+  const sign = target[axis] > source[axis] ? 1 : -1;
+  const adjacent =
+    sign > 0 ? source[axis] + source[size] : source[axis] - neighbor[size];
+  if (Math.abs(target[axis] - source[axis]) > neighbor[size]) return null;
+  let start = source[cross];
+  let end = start + source[breadth];
+  for (const item of hits) {
+    if (item[axis] !== adjacent || item[size] !== neighbor[size]) return null;
+    start = Math.min(start, item[cross]);
+    end = Math.max(end, item[cross] + item[breadth]);
+  }
+  const moved = new Map<string, LayoutItem<T>>();
+  function shift(item: LayoutItem<T>, distance: number) {
+    moved.set(item.i, { ...item, [axis]: item[axis] + distance });
+  }
+  shift(source, sign * neighbor[size]);
+  const first = Math.min(source[axis], adjacent);
+  const last = first + source[size] + neighbor[size];
+  for (const item of others) {
+    if (
+      item[cross] >= end ||
+      item[cross] + item[breadth] <= start ||
+      item[axis] >= last ||
+      item[axis] + item[size] <= first
+    )
+      continue;
+    // Never split a card across the edges of the exchanged rectangle.
+    if (
+      locked(item) ||
+      protectedGroup(item) ||
+      item[cross] < start ||
+      item[cross] + item[breadth] > end
+    )
+      return null;
+    if (item[axis] === source[axis] && item[size] === source[size])
+      shift(item, sign * neighbor[size]);
+    else if (item[axis] === adjacent && item[size] === neighbor[size])
+      shift(item, -sign * source[size]);
+    else return null;
+  }
+  return moved;
+}
+
 /** A new card has no vacated slot. Its neighbors can only move down. */
 export function insertExternal<T extends object>(
   items: LayoutItem<T>[],
@@ -140,7 +218,8 @@ export function resolveCollisions<T extends object>(
     !preventCollision &&
     action === 'drag' &&
     (hits.length || source.x === target.x)
-      ? reorder(others, source, target, keepGroupTargets)
+      ? (reorder(others, source, target, keepGroupTargets) ??
+        exchange(others, source, target, hits, keepGroupTargets))
       : null;
   const maxRows =
     rows ??
@@ -154,7 +233,7 @@ export function resolveCollisions<T extends object>(
       : new Map([[source.i, target]]));
   if (!moved) return items;
   const next = items.map((item) => moved.get(item.i) ?? item);
-  const packed = compactLayout(next, options, bottom);
+  const packed = compactLayout(next, options, rows ?? bottom);
   if (!packed) return items;
   if (
     options.compactor &&

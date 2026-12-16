@@ -81,6 +81,30 @@ dialog input {
   gap: 0;
   align-items: stretch;
 }
+dialog[open]:has(> .grid-settings) {
+  display: flex;
+  flex-direction: column;
+  width: min(530px, 94%);
+  max-height: calc(100vh - 28px);
+}
+@supports (height: 100dvh) {
+  dialog[open]:has(> .grid-settings) {
+    max-height: calc(100dvh - 28px);
+  }
+}
+dialog:has(> .grid-settings) > .panel-title {
+  flex: none;
+  margin-bottom: 14px;
+}
+.grid-settings {
+  min-height: 0;
+}
+.grid-options {
+  padding: 5px 10px 5px 4px;
+  margin-inline: -4px -10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .grid-option {
   display: flex;
   gap: 16px;
@@ -90,8 +114,8 @@ dialog input {
   cursor: pointer;
 }
 .grid-option + .grid-option {
-  padding-top: 16px;
-  margin-top: 16px;
+  padding-top: 12px;
+  margin-top: 12px;
   border-top: 1px solid var(--stroke);
 }
 .grid-option strong {
@@ -135,6 +159,13 @@ dialog input {
 .grid-option input:checked::before {
   transform: translateX(16px);
 }
+.grid-option:has(input:disabled),
+.grid-option input:disabled {
+  cursor: default;
+}
+.grid-option input:disabled {
+  opacity: 0.45;
+}
 @media (forced-colors: active) {
   .grid-option input {
     appearance: auto;
@@ -145,11 +176,12 @@ dialog input {
 }
 .grid-actions {
   display: flex;
+  flex: none;
   flex-wrap: wrap;
   gap: 10px;
   justify-content: space-between;
-  padding-top: 18px;
-  margin-top: 22px;
+  padding-top: 14px;
+  margin-top: 12px;
   border-top: 1px solid var(--stroke);
 }
 .delete-saves p {

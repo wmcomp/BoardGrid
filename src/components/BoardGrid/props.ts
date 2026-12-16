@@ -33,12 +33,23 @@ export type Presentation<T extends object> = PropsWithChildren<{
   renderItem?: (item: LayoutItem<T>) => ReactNode;
   rowHeight?: number;
   styleless?: boolean;
+  /** Mount visible rows plus an optional buffer on each side (default 2 rows). */
+  virtualize?:
+    | boolean
+    | {
+        overscan?: number;
+        /** Return false to skip probing an offscreen widget for Tab stops.
+         * Built-in editing controls remain reachable. */
+        isItemFocusable?: (item: LayoutItem<T>) => boolean;
+      };
 }>;
 
 export type BoardGridProps<T extends object = PropsWithChildren> =
   Presentation<T> &
     BoardEvents<T> &
     GridOptions & {
+      /** Expand groups vertically when moving a child needs additional rows. */
+      autoGrowGroups?: boolean;
       autoPlaceOnDrop?: boolean;
       /** Validate the receiving board before showing or committing a transfer. */
       canDrop?: (next: LayoutItem<T>[]) => boolean;

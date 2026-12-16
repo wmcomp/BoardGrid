@@ -1,6 +1,7 @@
 import { createLayout } from '../../../components/BoardGrid';
 import { group, widget } from './cards';
 import {
+  defaultGrid,
   desktopCols,
   kinds,
   maxNameLength,
@@ -35,6 +36,8 @@ function storedPosition(value: Position): Position {
 function restoreCard(item: Card, ids: Set<string>, nested = false): Card {
   const { i, title, children, payload } = item;
   if (!validName(i) || ids.has(i)) throw new RangeError('Invalid saved id');
+  if (item.static !== undefined && typeof item.static !== 'boolean')
+    throw new RangeError('Invalid saved pin state');
   ids.add(i);
   const geometry = { ...storedPosition(item), static: item.static === true };
   if (children !== undefined) {
@@ -86,11 +89,21 @@ export function readDashboard(
     const { title, days, items, grid = fallback.grid } = JSON.parse(raw);
     if (!validName(title) || !periods.includes(days) || !Array.isArray(items))
       return { dashboard: fallback, status: 'error' };
-    const { autoPlaceOnDrop, resizable, verticalCompact } = grid;
+    const {
+      autoGrowGroups = defaultGrid.autoGrowGroups,
+      autoPlaceOnDrop,
+      preventCollision = defaultGrid.preventCollision,
+      resizable,
+      verticalCompact,
+      virtualize = defaultGrid.virtualize,
+    } = grid;
     if (
+      typeof autoGrowGroups !== 'boolean' ||
       typeof autoPlaceOnDrop !== 'boolean' ||
+      typeof preventCollision !== 'boolean' ||
       typeof resizable !== 'boolean' ||
-      typeof verticalCompact !== 'boolean'
+      typeof verticalCompact !== 'boolean' ||
+      typeof virtualize !== 'boolean'
     )
       return { dashboard: fallback, status: 'error' };
     const ids = new Set<string>();
@@ -102,7 +115,14 @@ export function readDashboard(
     return {
       dashboard: {
         days,
-        grid: { autoPlaceOnDrop, resizable, verticalCompact },
+        grid: {
+          autoGrowGroups,
+          autoPlaceOnDrop,
+          preventCollision,
+          resizable,
+          verticalCompact,
+          virtualize,
+        },
         items: restored,
         title,
       },

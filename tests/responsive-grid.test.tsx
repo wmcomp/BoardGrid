@@ -130,6 +130,231 @@ test('reserves pinned geometry before placing movable cards and honors allowOver
   ).toEqual([{ ...outside, x: 0 }, fixed]);
 });
 
+test('reserves a clamped pin displaced by another pin before placing movable cards', () => {
+  const fixed = { ...card, i: 'fixed', static: true, x: 1 };
+  const moved = { ...card, i: 'moved', isDraggable: false, x: 5 };
+  for (const x of [0, 3]) {
+    const desktop = [{ ...card, x }, moved, fixed];
+    const { layout } = createResponsiveLayout({
+      ...sizes,
+      layouts: { desktop },
+      width: 300,
+    });
+    expect(layout).toEqual([{ ...card, y: 1 }, { ...moved, x: 0 }, fixed]);
+  }
+});
+
+test('keeps a fitting pin when a full-width row leaves room for the other pin below it', () => {
+  const moved = { ...card, h: 2, i: 'moved', static: true, x: 4, y: 1 };
+  const pin = { ...moved, i: 'pin', x: 1 };
+  const bar = { ...card, w: 4 };
+  const { layout } = createResponsiveLayout({
+    ...sizes,
+    cols: { desktop: 5, mobile: 2 },
+    layouts: { desktop: [moved, pin, bar] },
+    rows: 3,
+    width: 300,
+  });
+  expect(layout).toEqual([{ ...moved, x: 0 }, pin, { ...bar, w: 2 }]);
+});
+
+test('reserves a movable card when placing a displaced pin first splits the remaining space', () => {
+  const tall = { ...card, h: 3, i: 'tall', static: true, x: 5, y: 1 };
+  const movable = { ...card, h: 2, w: 2 };
+  const short = { ...card, i: 'short', static: true, w: 2, x: 3, y: 3 };
+  const pin = { ...movable, i: 'pin', static: true, y: 2 };
+  const { layout } = createResponsiveLayout({
+    ...sizes,
+    cols: { desktop: 6, mobile: 3 },
+    layouts: { desktop: [tall, movable, short, pin] },
+    rows: 4,
+    width: 300,
+  });
+  expect(layout).toEqual([
+    { ...tall, x: 2 },
+    { ...movable, w: 1 },
+    { ...short, x: 1, y: 0 },
+    pin,
+  ]);
+});
+
+test('keeps a pin in place when a pinned group above it grows after reflow', () => {
+  const child = { ...card, minW: 2, w: 3 };
+  const group = {
+    ...card,
+    children: [child, { ...child, i: 'second', x: 3 }],
+    i: 'group',
+    static: true,
+    w: 6,
+  };
+  const pin = { ...card, static: true, y: 1 };
+  const options = {
+    ...sizes,
+    layouts: { desktop: [group, pin] },
+    width: 300,
+  };
+  const { layout } = createResponsiveLayout(options);
+  expect(layout).toMatchObject([{ h: 2, i: 'group', w: 2, y: 2 }, pin]);
+  expect(createResponsiveLayout({ ...options, rows: 3 }).layout).toMatchObject([
+    { h: 2, i: 'group', w: 2, y: 0 },
+    { ...pin, y: 2 },
+  ]);
+});
+
+test('reflows clamped pins when reserving the middle of a fixed grid splits the free rows', () => {
+  const a = { ...card, h: 2, i: 'a', static: true, x: 3, y: 1 };
+  const b = { ...card, h: 2, i: 'b', static: true, w: 3, y: 2 };
+  for (const xs of [
+    [a, b],
+    [b, a],
+  ]) {
+    const { layout } = createResponsiveLayout({
+      layouts: { xs },
+      rows: 4,
+      width: 320,
+    });
+    expect(layout).toEqual(
+      xs.map((item) => (item === a ? { ...a, x: 0, y: 0 } : { ...b, w: 2 })),
+    );
+  }
+});
+
+test('leaves a full column for tall cards when short pins would fill the first row', () => {
+  const sm = [
+    { ...card, i: 'a', static: true, x: 2 },
+    { ...card, i: 'b', static: true, x: 3 },
+    { ...card, h: 2, i: 'c', static: true, x: 4 },
+  ];
+  const options = { layouts: { sm }, rows: 2, width: 320 };
+  expect(createResponsiveLayout(options).layout).toEqual([
+    { ...sm[0], x: 1 },
+    { ...sm[1], x: 1, y: 1 },
+    { ...sm[2], x: 0 },
+  ]);
+  const full = [...sm, { ...card, i: 'extra', x: 5 }];
+  expect(() =>
+    createResponsiveLayout({ ...options, layouts: { sm: full } }),
+  ).toThrow(RangeError);
+});
+
+test('backtracks to fit interlocking cards without releasing a fitting pin', () => {
+  const desktop = [
+    { ...card, i: 'a', w: 2 },
+    { ...card, i: 'b', w: 2, y: 1 },
+    { ...card, h: 2, i: 'c', x: 2 },
+    { ...card, h: 2, i: 'd', x: 3, y: 1 },
+  ];
+  for (const pin of [false, true]) {
+    const source = pin
+      ? [
+          desktop[0],
+          { ...desktop[1], y: 2 },
+          desktop[2],
+          desktop[3],
+          { ...card, i: 'pin', static: true, x: 1, y: 1 },
+        ]
+      : desktop;
+    const options = {
+      ...sizes,
+      cols: { desktop: 4, mobile: 3 },
+      layouts: { desktop: source },
+      rows: 3,
+    };
+    const { layout } = createResponsiveLayout({ ...options, width: 320 });
+    const sizesAndOrder = ({ i, w, h }: typeof card) => [i, w, h];
+    expect(layout.map(sizesAndOrder)).toEqual(source.map(sizesAndOrder));
+    expect(createLayout(layout, { cols: 3, rows: 3 })).toEqual(layout);
+    if (pin) expect(layout[4]).toEqual(source[4]);
+    const page = render(<ResponsiveBoardGrid {...options} width={1200} />);
+    page.rerender(<ResponsiveBoardGrid {...options} width={320} />);
+    expect(page.container.querySelectorAll('[data-board-card]')).toHaveLength(
+      source.length,
+    );
+    page.unmount();
+  }
+});
+
+test('reflows movable cards into the remaining fixed rows and keeps unrelated pins', () => {
+  const small = { ...card, i: 'small', y: 1 };
+  const tall = { ...card, h: 2, i: 'tall', x: 1, y: 1 };
+  const pin = { ...card, i: 'pin', isDraggable: false, y: 3 };
+  for (const desktop of [
+    [small, tall],
+    [small, tall, pin],
+  ]) {
+    const { layout } = createResponsiveLayout({
+      ...sizes,
+      cols: { desktop: 2, mobile: 1 },
+      layouts: { desktop },
+      rows: desktop.length + 1,
+      width: 320,
+    });
+    expect(layout).toEqual(
+      desktop.map((item) =>
+        item === small ? { ...small, y: 0 } : { ...item, x: 0 },
+      ),
+    );
+  }
+});
+
+test('stops a wider projection at the last width allowed by a height limit and ratio', () => {
+  const chart = { ...card, aspectRatio: 1, h: 2, w: 2 };
+  for (const allowOverlap of [false, true]) {
+    for (const rows of [3, undefined]) {
+      const mobile = [rows ? chart : { ...chart, maxH: 3 }];
+      const { layout } = createResponsiveLayout({
+        ...sizes,
+        allowOverlap,
+        layouts: { mobile },
+        rows,
+        width: 1000,
+      });
+      expect(layout).toEqual([{ ...mobile[0], h: 3, w: 3 }]);
+    }
+  }
+});
+
+test('keeps taller projections inside fixed rows before reserving positions', () => {
+  const chart = { ...card, aspectRatio: 2, w: 2, y: 1 };
+  const options = {
+    breakpoints: sizes.breakpoints,
+    cols: { desktop: 4, mobile: 2 },
+    rows: 2,
+    width: 1000,
+  };
+  for (const allowOverlap of [false, true]) {
+    const { layout } = createResponsiveLayout({
+      ...options,
+      allowOverlap,
+      layouts: { mobile: [chart] },
+    });
+    expect(layout).toEqual([{ ...chart, h: 2, w: 4, y: 0 }]);
+    const group = { children: [chart], h: 2, i: 'group', w: 2 };
+    const nested = createResponsiveLayout({
+      ...options,
+      allowOverlap,
+      layouts: { mobile: [group] },
+    });
+    expect(nested.layout[0].children).toEqual(layout);
+  }
+  expect(chart.y).toBe(1);
+});
+
+test('moves a group up when stacking its children would exceed fixed rows', () => {
+  const first = { ...card, minW: 2, w: 3 };
+  const children = [first, { ...first, i: 'second', x: 3 }];
+  const group = { children, h: 1, i: 'group', w: 6, x: 0, y: 1 };
+  const { layout } = createResponsiveLayout({
+    ...sizes,
+    layouts: { desktop: [group] },
+    rows: 2,
+    width: 300,
+  });
+  expect(layout).toMatchObject([
+    { children: [{ y: 0 }, { y: 1 }], h: 2, w: 2, y: 0 },
+  ]);
+});
+
 test('fits nested groups around stacked children without modifying the source tree', () => {
   const payload = { text: 'value' };
   const item = { ...card, minW: 2, payload, w: 3 };
@@ -273,6 +498,62 @@ test('observes the container, reports distinct widths and thresholds, and discon
   expect(watchers.size).toBe(0);
 });
 
+test('returning to automatic sizing waits for the new container measurement', () => {
+  const watchers = observeContainers();
+  const onBreakpointChange = rs.fn();
+  const onWidthChange = rs.fn();
+  const board = (width?: number) => (
+    <ResponsiveBoardGrid
+      {...sizes}
+      onBreakpointChange={onBreakpointChange}
+      onWidthChange={onWidthChange}
+      width={width}
+    />
+  );
+  const page = render(board());
+  const container = page.container.firstElementChild;
+  if (!container) throw new Error('Missing container');
+  act(() => watchers.get(container)?.(350));
+  page.rerender(board(1200));
+  expect(watchers.size).toBe(0);
+  page.rerender(board());
+  expect(watchers.size).toBe(1);
+  expect(onWidthChange.mock.calls).toEqual([[350], [1200]]);
+  act(() => watchers.get(container)?.(1200));
+  act(() => watchers.get(container)?.(1100));
+  expect(onWidthChange.mock.calls).toEqual([[350], [1200], [1100]]);
+  expect(onBreakpointChange.mock.calls).toEqual([
+    ['mobile', 2],
+    ['desktop', 6],
+  ]);
+});
+
+test('the resize fallback measures content width without padding, borders or transforms', () => {
+  Reflect.deleteProperty(globalThis, 'ResizeObserver');
+  const { container } = render(<div />);
+  container.style.padding = '0 8px';
+  container.style.border = '2px solid';
+  container.style.transform = 'scale(2)';
+  let width = 904;
+  Object.defineProperty(container, 'clientWidth', { get: () => width });
+  rs.spyOn(container, 'getBoundingClientRect').mockImplementation(
+    () => new DOMRect(0, 0, (width + 4) * 2, 100),
+  );
+  const hook = renderHook(() => useContainerWidth());
+  const { containerRef } = hook.result.current;
+  let disconnect: (() => void) | undefined;
+  act(() => {
+    disconnect = containerRef(container);
+  });
+  expect(hook.result.current.width).toBe(888);
+  width = 916;
+  fireEvent.resize(window);
+  expect(hook.result.current.width).toBe(900);
+  act(() => disconnect?.());
+  fireEvent.resize(window);
+  expect(hook.result.current.mounted).toBe(false);
+});
+
 test('publishes independent edits and restores each controlled variant', () => {
   const desktop = [{ ...card, w: 3 }];
   const onChange = rs.fn();
@@ -311,6 +592,46 @@ test('publishes independent edits and restores each controlled variant', () => {
     '--board-card-position-y': '0',
   });
   expect(onChange).toHaveBeenCalledTimes(2);
+});
+
+test('projected groups survive equivalent renders and cancel on new child data', () => {
+  const onChange = rs.fn();
+  const onDragStop = rs.fn();
+  const children = [{ ...card, i: 'child' }];
+  function board(nested: typeof children) {
+    return (
+      <ResponsiveBoardGrid
+        layouts={{
+          lg: [
+            { ...card, children: nested, i: 'group', w: 12 },
+            { ...card, w: 6, y: 1 },
+          ],
+        }}
+        onChange={onChange}
+        onDragStop={onDragStop}
+        width={320}
+      />
+    );
+  }
+  const page = render(board(children));
+  const handle = screen.getByRole('button', { name: 'Переместить card' });
+  fireEvent.click(handle);
+  fireEvent.keyDown(handle, { key: 'ArrowRight' });
+  page.rerender(board(children));
+  fireEvent.keyDown(handle, { key: 'Enter' });
+  expect(onDragStop).toHaveBeenCalledWith(
+    expect.objectContaining({ cancelled: false }),
+  );
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange.mock.calls[0][2][1]).toMatchObject({ x: 1 });
+
+  fireEvent.click(handle);
+  fireEvent.keyDown(handle, { key: 'ArrowRight' });
+  page.rerender(board([...children]));
+  expect(onDragStop).toHaveBeenLastCalledWith(
+    expect.objectContaining({ cancelled: true }),
+  );
+  expect(onChange).toHaveBeenCalledTimes(1);
 });
 
 test('retains a gesture on equivalent renders but cancels it across equal-column breakpoints', () => {
@@ -407,6 +728,21 @@ test('selects per-breakpoint gaps and defaults missing entries to zero', () => {
   expectGap(0, 0);
 });
 
+test('missing entries in a gap map ignore inherited properties', () => {
+  const page = render(
+    <ResponsiveBoardGrid
+      breakpoints={{ toString: 0, wide: 900 }}
+      cols={{ toString: 2, wide: 6 }}
+      gap={{ wide: 12 }}
+      width={400}
+    />,
+  );
+  expect(page.container.querySelector('[data-board-grid]')).toHaveStyle({
+    '--board-gap': '0px',
+    '--board-row-gap': '0px',
+  });
+});
+
 test('hooks retain projected group identities across widths in the same range', () => {
   const desktop = [{ ...card, children: [card], i: 'group', w: 6 }];
   const changed = rs.fn();
@@ -452,17 +788,17 @@ test('switching variants preserves an uncontrolled field of the same widget', ()
 });
 
 test('materializes widths implied by aspectRatio before switching to a narrow board', () => {
-  const layouts = { lg: [{ i: 'chart', h: 2, aspectRatio: 2 }] };
+  const layouts = { lg: [{ aspectRatio: 2, h: 2, i: 'chart' }] };
   const page = render(<ResponsiveBoardGrid layouts={layouts} width={1200} />);
   const chart = page.container.querySelector('[data-board-card="chart"]');
   expect(chart).toHaveStyle({
-    '--board-card-width': '4',
     '--board-card-height': '2',
+    '--board-card-width': '4',
   });
   page.rerender(<ResponsiveBoardGrid layouts={layouts} width={320} />);
   expect(chart).toHaveStyle({
-    '--board-card-width': '1',
     '--board-card-height': '1',
+    '--board-card-width': '1',
   });
   expect(createResponsiveLayout({ layouts, width: 320 }).layout).toEqual(
     createResponsiveLayout({
@@ -472,14 +808,14 @@ test('materializes widths implied by aspectRatio before switching to a narrow bo
   );
   page.rerender(<ResponsiveBoardGrid layouts={layouts} width={1200} />);
   expect(chart).toHaveStyle({
-    '--board-card-width': '4',
     '--board-card-height': '2',
+    '--board-card-width': '4',
   });
 });
 
 test('reserves taller projections around pins below their top and preserves touching edges', () => {
   const desktop = [
-    { ...card, i: 'tall', h: 3, w: 3, x: 3 },
+    { ...card, h: 3, i: 'tall', w: 3, x: 3 },
     { ...card, i: 'pin', static: true, x: 1, y: 2 },
     { ...card, i: 'flush', static: true, x: 0, y: 3 },
   ];
@@ -487,7 +823,7 @@ test('reserves taller projections around pins below their top and preserves touc
     createResponsiveLayout({ ...sizes, layouts: { desktop }, width: 300 })
       .layout,
   ).toMatchObject([
-    { i: 'tall', x: 0, y: 0, w: 1, h: 3 },
+    { h: 3, i: 'tall', w: 1, x: 0, y: 0 },
     desktop[1],
     desktop[2],
   ]);
@@ -497,9 +833,9 @@ test('projects large sparse boards without indexing individual columns or rows',
   const desktop = Array.from({ length: 10000 }, (_, index) => ({
     ...card,
     i: String(index),
+    static: index % 2 === 0,
     x: 5,
     y: 100000 * index,
-    static: index % 2 === 0,
   }));
   const { layout } = createResponsiveLayout({
     ...sizes,

@@ -161,6 +161,61 @@ test('transform positioning keeps the same card edges and resize targets as abso
   await checkTargets(page, 9);
 });
 
+for (const fixed of [false, true]) {
+  test(`transform positions stay aligned at row 10000 with ${fixed ? 'fixed rows and fractional gaps' : 'square cells'}`, async (t) => {
+    const y = 10000;
+    const page = await openGrid(
+      t,
+      {
+        cols: 6,
+        gap: fixed ? [12, 27.7] : 0,
+        layouts: [
+          { h: 4, i: 'above', x: 1, y: y - 4 },
+          { i: 'short', x: 1, y },
+          { h: 4, i: 'tall', x: 2, y },
+          {
+            children: [{ h: 1, i: 'child', w: 1, x: 1, y }],
+            h: y + 4,
+            i: 'group',
+            w: 3,
+            x: 3,
+            y: 0,
+          },
+        ],
+        positionStrategy: 'transform',
+        rowHeight: fixed ? 80.13 : undefined,
+        rows: fixed ? y + 5 : undefined,
+      },
+      601,
+    );
+    const cards = page.locator('[data-board-card]');
+    assert.equal(await cards.count(), 5);
+    assert.ok(
+      await cards.evaluateAll((nodes) =>
+        nodes.every((node) => getComputedStyle(node).transform !== 'none'),
+      ),
+    );
+    const edges = () =>
+      cards.evaluateAll((nodes) =>
+        nodes.flatMap((node) => {
+          const { top, left, right, bottom } = node.getBoundingClientRect();
+          return [top, left, right, bottom];
+        }),
+      );
+    const transformed = await edges();
+    await page.locator('[data-board-grid]').evaluateAll((nodes) => {
+      for (const node of nodes) node.removeAttribute('data-board-position');
+    });
+    const absolute = await edges();
+    // At a million CSS pixels, layout and transform can round to adjacent subpixels.
+    for (const [i, value] of transformed.entries())
+      assert.ok(
+        Math.abs(value - absolute[i]) < 0.25,
+        `${value} vs ${absolute[i]}`,
+      );
+  });
+}
+
 test('styleless keeps nested targets and both gap lengths without theme colors', async (t) => {
   const page = await openApp(t, fixture, '?case=styleless');
   const group = page.locator('[data-board-group="g"]');

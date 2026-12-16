@@ -2,7 +2,15 @@ import type { BoardDropEvent, BoardEvents, DropConfig } from './events.js';
 import type { LayoutInput, LayoutItem } from './types.js';
 import { sameGridOptions, type useGridOptions } from './useGridOptions.js';
 
+export type GroupPreview<T extends object> = {
+  layouts: LayoutItem<T>[];
+  path: readonly string[];
+};
+
 export type Board<T extends object> = {
+  autoGrowGroups: boolean;
+  growth?: GroupPreview<T>;
+  setGrowth: (preview?: GroupPreview<T>) => void;
   autoPlaceOnDrop: boolean;
   canDrop?: (next: LayoutItem<T>[]) => boolean;
   options: ReturnType<typeof useGridOptions>;
@@ -29,7 +37,7 @@ export type Surface<T extends object> = {
 };
 
 // Compaction rebuilds child arrays. Compare references on the original input.
-function sameInputs<T extends object>(
+export function sameInputs<T extends object>(
   a: readonly LayoutInput<T>[],
   b: readonly LayoutInput<T>[],
 ) {
@@ -80,6 +88,7 @@ export function compatibleSurface<T extends object>(
     sameGridOptions(previous.board.options, grid.board.options) &&
     previous.board.transformScale === grid.board.transformScale &&
     previous.board.layoutKey === grid.board.layoutKey &&
+    previous.board.autoGrowGroups === grid.board.autoGrowGroups &&
     previous.board.showResizeHandles === grid.board.showResizeHandles &&
     previous.board.transferGroup === grid.board.transferGroup &&
     previous.cols === grid.cols &&

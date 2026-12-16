@@ -1,0 +1,312 @@
+.contained {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+}
+
+@supports (height: 100dvh) {
+  .contained {
+    height: 100dvh;
+  }
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: 16px;
+}
+
+.heading,
+.toolbar,
+.counts,
+.tools,
+.tools form,
+.tools label,
+.mode > div {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+}
+
+.heading,
+.toolbar {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.heading {
+  margin: 28px 0 10px;
+}
+
+.overscan {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  margin: 10px 0 16px;
+  font-weight: 550;
+  background: #f3f6fe;
+  border-radius: 10px;
+}
+
+.overscan input {
+  width: 80px;
+  height: 34px;
+  margin: 0;
+}
+
+.overscan:has(input:disabled) {
+  color: var(--muted);
+  background: #f5f6f8;
+}
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  gap: 12px;
+  padding: 12px 0 16px;
+  background: #f5f7fb;
+}
+
+.mode {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+}
+
+.mode legend {
+  float: left;
+  padding: 0 10px 0 0;
+  line-height: 40px;
+  color: #4a5975;
+}
+
+.mode > div {
+  gap: 2px;
+  padding: 3px;
+  background: #e6ebf6;
+  border-radius: 11px;
+}
+
+.tools label {
+  color: #4a5975;
+}
+
+.mode label {
+  position: relative;
+  padding: 9px 14px;
+  font-weight: 550;
+  color: #4a5975;
+  text-align: center;
+  white-space: nowrap;
+  border-radius: 8px;
+}
+
+.mode label:has(:checked) {
+  color: #254be5;
+  background: white;
+  box-shadow: 0 1px 4px #203c761c;
+}
+
+.mode label:has(:focus-visible) {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.mode input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.counts {
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  font-variant-numeric: tabular-nums;
+  color: #4a5975;
+}
+
+.counts > span:first-child {
+  font-weight: 650;
+  color: #172038;
+}
+
+.counts strong {
+  font-size: 16px;
+  color: #254be5;
+}
+
+.tools input {
+  width: 68px;
+  height: 40px;
+  padding: 0 9px;
+  color: #172038;
+  background: white;
+  border: 1px solid #c8d1e4;
+  border-radius: 8px;
+}
+
+.tools > button svg {
+  display: none;
+}
+
+.contained .viewport {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+  border-radius: 16px;
+}
+
+.viewport [data-board-card] > [data-board-drag] {
+  top: 10px;
+  right: 10px;
+}
+
+.viewport :is([data-board-drag], [data-resize]) {
+  scroll-margin-top: var(--toolbar-height, 40px);
+}
+
+.note {
+  margin: 12px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #53617a;
+}
+
+@media (width < 1210px) {
+  .tools > button span {
+    display: none;
+  }
+  .tools > button svg {
+    display: block;
+  }
+  .tools > button {
+    width: 40px;
+    padding: 0;
+  }
+  .counts {
+    gap: 6px 10px;
+    font-size: 13px;
+  }
+}
+
+@media (width < 1050px) {
+  .counts {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .heading {
+    margin: 16px 0 0;
+  }
+}
+
+@media (width < 700px) {
+  .heading button span {
+    display: none;
+  }
+  .toolbar {
+    gap: 10px;
+    padding: 10px 0 12px;
+  }
+  .counts {
+    justify-content: center;
+    order: 0;
+    font-size: 12px;
+  }
+  .counts strong {
+    font-size: 14px;
+  }
+  .mode,
+  .tools {
+    flex-basis: 100%;
+  }
+  .mode legend {
+    font-size: 12px;
+    line-height: 38px;
+  }
+  .mode label {
+    flex: 1;
+    padding: 8px;
+    font-size: 13px;
+  }
+  .tools,
+  .tools form,
+  .tools label {
+    gap: 6px;
+    font-size: 12px;
+  }
+  .tools form,
+  .tools label,
+  .tools input {
+    flex: 1;
+    min-width: 0;
+  }
+  .tools input {
+    padding: 0 6px;
+    font-size: 16px;
+  }
+  .note {
+    font-size: 12px;
+  }
+}
+
+@media (height < 740px) {
+  .note {
+    display: none;
+  }
+}
+
+@media (height < 500px) {
+  .heading {
+    margin: 6px 0 0;
+  }
+  .toolbar {
+    gap: 6px;
+    padding: 6px 0;
+  }
+  .main {
+    padding-bottom: 6px;
+  }
+}
+
+@media (height < 500px) and (520px <= width <= 700px) {
+  .example :global(.topbar .shell) {
+    flex-wrap: nowrap;
+    gap: 8px;
+    height: 56px;
+  }
+  .example :global(.grid-tools) {
+    flex-basis: auto;
+    order: 0;
+  }
+  .example :global(.grid-tools) button {
+    flex: none;
+  }
+  .example :global(.grid-tools) button span {
+    display: none;
+  }
+  .mode {
+    flex-basis: auto;
+  }
+  .mode legend {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+  .counts {
+    order: 1;
+  }
+  .tools {
+    flex: 1;
+  }
+}

@@ -6,7 +6,45 @@
   initial-value: 1;
 }
 
+/* Only the frame uses these values. Moving it should not invalidate styles
+   on its controls and widget descendants. */
+@property --board-card-position-x {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --board-card-position-y {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --board-card-width {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+@property --board-card-height {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+.virtualEdge {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  visibility: hidden;
+  /* Watch the gap as part of the step, but never extend the last row. */
+  max-height: var(--step-y);
+  pointer-events: none;
+}
+
 .boardGridOuter {
+  /* Keep the live region inside the grid's scroll container. */
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   container-type: inline-size;
@@ -20,8 +58,8 @@
   margin: -1px;
   overflow: hidden;
   white-space: nowrap;
-  clip-path: inset(50%);
   border: 0;
+  clip-path: inset(50%);
 }
 
 .boardGrid {
@@ -75,22 +113,21 @@
   height: calc(var(--step-y) * var(--board-card-height) - var(--cell-row-gap));
 }
 
-/* Translate percentages use the card box. Adding the gap back and dividing
-   by the span recovers the grid step even for non-square cards. */
+/* Translate percentages refer to the rounded card box. Use the grid's own
+   dimensions to avoid multiplying rounding errors by the row or column.
+   Automatic rows already have a length-based step independent of grid height. */
+.boardGrid[data-board-position="transform"]:not(.autoRows) {
+  --step-y: calc((100cqh + var(--cell-row-gap)) / var(--board-rows));
+  container-type: size;
+}
+
 :where(.boardGrid[data-board-position="transform"]) > .boardCard {
+  --step-x: calc((100cqw + var(--cell-gap)) / var(--board-columns));
   top: 0;
   left: 0;
   transform: translate(
-    calc(
-      (100% + var(--cell-gap)) /
-      var(--board-card-width) *
-      var(--board-card-position-x)
-    ),
-    calc(
-      (100% + var(--cell-row-gap)) /
-      var(--board-card-height) *
-      var(--board-card-position-y)
-    )
+    calc(var(--step-x) * var(--board-card-position-x)),
+    calc(var(--step-y) * var(--board-card-position-y))
   );
 }
 
@@ -307,7 +344,7 @@
   cursor: pointer;
 }
 
-.handle:where(.styled)[aria-pressed="true"] {
+.handle:where(.styled).directions {
   color: white;
   background: #385bf6;
 }

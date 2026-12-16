@@ -4,16 +4,28 @@ import {
   displacedByPriority,
   type LayoutInput,
   type LayoutItem,
+  ratioSize,
 } from '../BoardGrid/index.js';
 import { defaultBreakpoints, defaultCols, emptyLayout } from './constant.js';
+import { searchPositions } from './repack.js';
 import type {
   GapMap,
   ResponsiveBoardGridProps,
   ResponsiveLayoutOptions,
 } from './types.js';
 
-export function isGapMap(gap: ResponsiveBoardGridProps['gap']): gap is GapMap {
+function isGapMap(gap: ResponsiveBoardGridProps['gap']): gap is GapMap {
   return typeof gap === 'object' && gap !== null && !Array.isArray(gap);
+}
+
+export function resolveGap(
+  gap: ResponsiveBoardGridProps['gap'],
+  breakpoint: string,
+) {
+  if (!isGapMap(gap)) return gap;
+  return Object.prototype.propertyIsEnumerable.call(gap, breakpoint)
+    ? gap[breakpoint]
+    : undefined;
 }
 
 export function selectLayout<T extends object>({
@@ -97,28 +109,43 @@ function project<T extends object>(
       fixed || item.isResizable === false
         ? item.w
         : scale(item.x + item.w) - left;
-    const min = minimumWidth(item);
-    const w = Math.min(cols, item.maxW ?? cols, Math.max(min, width));
-    if (min > w) throw new RangeError(`No room for layout item: ${item.i}`);
-    const next = { ...item, w, x: Math.min(left, cols - w) };
+    const minW = minimumWidth(item);
+    const maxW = Math.min(cols, item.maxW ?? cols);
+    const maxH =
+      rows === undefined ? item.maxH : Math.min(item.maxH ?? rows, rows);
+    if (minW > maxW) throw new RangeError(`No room for layout item: ${item.i}`);
+    let w = Math.min(maxW, Math.max(minW, width));
+    let h = item.h;
     if (item.aspectRatio !== undefined && w !== item.w) {
-      next.h = Math.max(
-        1,
-        item.minH ?? 1,
-        Math.min(item.maxH ?? Infinity, Math.round(w / item.aspectRatio)),
+      // Use the same rounded ratio limits as a horizontal resize. A height
+      // limit can reduce the projected width before the group is reflowed.
+      const size = ratioSize(
+        { h, w },
+        item.aspectRatio,
+        {
+          maxH: maxH ?? Number.MAX_SAFE_INTEGER,
+          maxW,
+          minH: Math.max(1, item.minH ?? 1),
+          minW,
+        },
+        true,
       );
+      w = Math.min(maxW, Math.max(minW, size.w));
+      if (w !== item.w) h = size.h;
     }
+    const next = { ...item, h, w, x: Math.min(left, cols - w) };
     if (item.children && w !== item.w) {
-      next.children = project(
-        item.children,
-        item.w,
-        w,
-        item.maxH,
-        allowOverlap,
-      );
+      next.children = project(item.children, item.w, w, maxH, allowOverlap);
       for (const child of next.children) {
         next.h = Math.max(next.h, child.y + child.h);
       }
+    }
+    // Ratios and stacked children can make a previously valid bottom row
+    // overflow. Reserve the new rectangle after fitting it on both axes.
+    if (rows !== undefined) {
+      if (next.h > rows)
+        throw new RangeError(`No room for layout item: ${item.i}`);
+      next.y = Math.min(next.y, rows - next.h);
     }
     return next;
   });
@@ -128,19 +155,91 @@ function project<T extends object>(
   // without changing the original render order.
   if (allowOverlap)
     return createLayout(projected, { allowOverlap, cols, rows });
-  // Pins already inside the new grid have priority over clamped pins.
+  // A pin whose original rectangle still fits takes precedence over a pin
+  // moved or resized to fit the narrower grid and its reflowed children.
   const groups: LayoutItem<T>[][] = [[], [], []];
   for (const [index, item] of projected.entries()) {
-    const rank = pinned(item) ? Number(item.x !== items[index].x) : 2;
-    groups[rank].push(item);
+    const original = items[index];
+    const changed =
+      item.x !== original.x ||
+      item.y !== original.y ||
+      item.w !== original.w ||
+      item.h !== original.h;
+    groups[pinned(item) ? Number(changed) : 2].push(item);
   }
+  function fill(cards: LayoutItem<T>[], displaced: Set<string>) {
+    const inputs = cards.map((item) =>
+      displaced.has(item.i)
+        ? { ...item, x: undefined, y: rows === undefined ? item.y : undefined }
+        : item,
+    );
+    return createLayout(inputs, { cols, rows });
+  }
+
   const displaced = displacedByPriority(groups);
-  const inputs = projected.map((item) =>
-    displaced.has(item.i)
-      ? { ...item, x: undefined, y: rows === undefined ? item.y : undefined }
-      : item,
-  );
-  return createLayout(inputs, { allowOverlap, cols, rows });
+  if (groups[1].some((item) => displaced.has(item.i))) {
+    // A clamped pin that hit another pin still takes precedence over every
+    // movable card, including one that would otherwise keep its position.
+    try {
+      const pins = fill([...groups[0], ...groups[1]], displaced);
+      const byId = new Map(pins.map((item) => [item.i, item]));
+      return fill(
+        projected.map((item) => byId.get(item.i) ?? item),
+        displacedByPriority([pins, groups[2]]),
+      );
+    } catch (error) {
+      if (rows === undefined || !(error instanceof RangeError)) throw error;
+      // The first slot for a pin can split the only space for a wide card.
+      // Retry with the original reservations before moving any more cards.
+    }
+  }
+  try {
+    return fill(projected, displaced);
+  } catch (error) {
+    if (rows === undefined || !(error instanceof RangeError)) throw error;
+    // Reserving a middle row can leave two gaps too short for a tall card.
+    // Retry in reading order, preserving unchanged pins whenever possible.
+    const order = projected
+      .map((_, index) => index)
+      .sort(
+        (a, b) =>
+          Number(!!pinned(items[b])) - Number(!!pinned(items[a])) ||
+          items[a].y - items[b].y ||
+          items[a].x - items[b].x,
+      );
+    const free = new Set([...groups[1], ...groups[2]].map((item) => item.i));
+    // Two short cards can fill the first row and leave no column for a
+    // taller one. Try the tallest first before releasing unchanged pins.
+    const tallFirst = [...order].sort(
+      (a, b) =>
+        projected[b].h - projected[a].h || projected[b].w - projected[a].w,
+    );
+    function retry(indices: number[]) {
+      try {
+        const packed = fill(
+          indices.map((index) => projected[index]),
+          free,
+        );
+        const result = [...projected];
+        for (const [i, index] of indices.entries()) result[index] = packed[i];
+        return result;
+      } catch (failure) {
+        if (!(failure instanceof RangeError)) throw failure;
+      }
+    }
+    const repack = () =>
+      retry(order) ??
+      retry(tallFirst) ??
+      searchPositions(projected, tallFirst, free, cols, rows);
+    const packed = repack();
+    if (packed) return packed;
+    if (groups[0].length) {
+      for (const item of groups[0]) free.add(item.i);
+      const unpinned = repack();
+      if (unpinned) return unpinned;
+    }
+    throw error;
+  }
 }
 
 export function materializeLayout<T extends object>(

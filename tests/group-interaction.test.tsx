@@ -30,7 +30,13 @@ function mountBoard(
   initial: Tile[],
   options: Pick<
     BoardGridProps<typeof payload>,
-    'autoPlaceOnDrop' | 'canDrop' | 'showResizeHandles' | 'verticalCompact'
+    | 'autoPlaceOnDrop'
+    | 'canDrop'
+    | 'constrainSize'
+    | 'dropConfig'
+    | 'renderGroupHeader'
+    | 'showResizeHandles'
+    | 'verticalCompact'
   > = {},
 ) {
   const onChange = rs.fn((next: Tile[]) => {
@@ -177,6 +183,18 @@ test('hidden resize handles still allow a drop to narrow a widget and grow a ful
   ).toBeEnabled();
 });
 
+test('a group positions an automatically narrowed widget using its constrained size', () => {
+  const wide = { ...card, h: 2, w: 3, x: 3, y: 1 };
+  const { a, onChange } = mountBoard([left, { ...right, h: 1 }, wide], {
+    autoPlaceOnDrop: true,
+    constrainSize: () => ({ h: 1, w: 1 }),
+  });
+  drag('orders', [350, 150], [150, 150], a);
+  expect(onChange.mock.calls[0][0][0].children).toEqual([
+    { ...card, x: 1, y: 1 },
+  ]);
+});
+
 test('hiding resize handles cancels a resize in a nested group', () => {
   const props = {
     layouts: [{ ...left, children: [{ ...card, x: 0 }] }],
@@ -208,6 +226,27 @@ test('hiding resize handles cancels a resize in a nested group', () => {
   expect(props.onChange).not.toHaveBeenCalled();
 });
 
+test('dragging to the padded edge of a group stays in the local grid', () => {
+  const child = { ...card, x: 0 };
+  const first = { ...left, children: [child] };
+  const { a, onChange } = mountBoard([first, right], { autoPlaceOnDrop: true });
+  const frame = a.closest('[data-board-group]');
+  if (!frame) throw new Error('Missing group frame');
+  drag('orders', [50, 50], [205, 50], frame);
+  expect(onChange).toHaveBeenCalledTimes(1);
+  expect(onChange).toHaveBeenCalledWith([
+    { ...first, children: [{ ...child, x: 1 }] },
+    right,
+  ]);
+  const corner = frame.querySelector(':scope > [data-resize="se"]');
+  if (!corner) throw new Error('Missing group corner');
+  drag('orders', [150, 50], [205, 205], corner);
+  expect(onChange).toHaveBeenLastCalledWith([
+    { ...first, children: [{ ...child, x: 1, y: 1 }] },
+    right,
+  ]);
+});
+
 test('dropping on a group header accepts a card and dropping on its own header returns it to the board', () => {
   const { onChange } = mountBoard(
     [{ ...left, title: 'Продажи' }, right, card],
@@ -225,6 +264,32 @@ test('dropping on a group header accepts a card and dropping on its own header r
     { ...left, title: 'Продажи' },
     right,
     card,
+  ]);
+});
+
+test('a grid inside a group header does not intercept drops on the header itself', () => {
+  const { onChange } = mountBoard([left, right, card], {
+    dropConfig: { item: { i: 'external' } },
+    renderGroupHeader: ({ i }) => (
+      <header>
+        {i}
+        <BoardGrid group="preview" />
+      </header>
+    ),
+  });
+  const header = screen.getByText('A');
+  drag('orders', [450, 50], [50, 10], header);
+  expect(onChange).toHaveBeenCalledWith([
+    { ...left, children: [{ ...card, x: 0 }] },
+    right,
+  ]);
+  fireEvent(
+    header,
+    new MouseEvent('drop', { bubbles: true, clientX: 150, clientY: 10 }),
+  );
+  expect(onChange.mock.calls[1][0][0].children).toMatchObject([
+    { i: 'orders', x: 0 },
+    { i: 'external', x: 1 },
   ]);
 });
 

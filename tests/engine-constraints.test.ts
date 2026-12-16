@@ -346,6 +346,43 @@ describe('aspectRatio in grid units', () => {
     }
   });
 
+  test('stays on the last reachable resize step at a limit on the dependent side', () => {
+    const wide = createLayout([
+      { aspectRatio: 2, i: 'wide', maxH: 3, snapStep: { x: 3 }, w: 2 },
+    ]);
+    expect(updateLayout(wide, 'wide', 6, 0, {}, 'e')[0]).toMatchObject({
+      h: 3,
+      w: 5,
+    });
+    const tall = createLayout([{ aspectRatio: 0.5, h: 8, i: 'tall', minW: 2 }]);
+    expect(
+      updateLayout(tall, 'tall', 0, 6, { snapStep: 3 }, 'n')[0],
+    ).toMatchObject({ h: 5, w: 3, y: 3 });
+  });
+
+  test('rejects group growth when its ratio cannot fit the first vertical step', () => {
+    const items = createLayout(
+      [
+        {
+          aspectRatio: 2,
+          children: [{ h: 1, i: 'child', w: 2, x: 0, y: 0 }],
+          i: 'group',
+          snapStep: { y: 2 },
+          w: 2,
+        },
+        { i: 'incoming' },
+      ],
+      { cols: 4 },
+    );
+    const options = { autoPlace: true, to: ['group'] };
+    expect(transferItem(items, 'incoming', { ...options, cols: 4 })).toBe(
+      items,
+    );
+    expect(
+      transferItem(items, 'incoming', { ...options, cols: 6 })[0],
+    ).toMatchObject({ h: 3, w: 6 });
+  });
+
   test('preserves ratio when narrowing a card for auto placement and honors rejection', () => {
     const items = createLayout([
       { aspectRatio: 2, h: 3, i: 'a', w: 6 },

@@ -1,10 +1,9 @@
-import { type ComponentProps, useContext } from 'react';
-import { dragHandleRows } from './constant.js';
+import { type ComponentProps, memo, useContext } from 'react';
 import { DraggableCard } from './context.js';
 import { HandleButton } from './HandleButton.js';
 
 /** Place this inside a widget when using customHandle on BoardGrid. */
-export function BoardDragHandle({
+export const BoardDragHandle = memo(function BoardDragHandle({
   children,
   ...props
 }: ComponentProps<'button'>) {
@@ -24,14 +23,13 @@ export function BoardDragHandle({
           viewBox="0 0 12 16"
           width="12"
         >
-          {dragHandleRows.map((y) => (
-            <g key={y}>
-              <circle cx="3.5" cy={y} r="1.5" />
-              <circle cx="8.5" cy={y} r="1.5" />
-            </g>
-          ))}
+          <path
+            d="M2 3a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z M7 3a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z
+               M2 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z M7 8a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z
+               M2 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z M7 13a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0-3 0z"
+          />
         </svg>
       )}
     </HandleButton>
   );
-}
+});

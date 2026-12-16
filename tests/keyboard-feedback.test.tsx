@@ -2,14 +2,14 @@ import { expect, rs, test } from '@rstest/core';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { BoardGrid } from '../src/components/BoardGrid';
 
-const tile = { h: 1, i: 'a', x: 0, y: 0, w: 1 };
+const tile = { h: 1, i: 'a', w: 1, x: 0, y: 0 };
 
 test('keyboard moves announce the item and one-based cell, blocked steps and cancellation', () => {
   render(
     <BoardGrid
       cols={2}
-      layouts={[tile]}
       getItemLabel={() => 'Заказы'}
+      layouts={[tile]}
       onChange={rs.fn()}
     />,
   );
@@ -33,7 +33,7 @@ test('keyboard moves announce the item and one-based cell, blocked steps and can
 });
 
 test('resize announces dimensions through confirmation, including in styleless mode', () => {
-  render(<BoardGrid styleless layouts={[tile]} onChange={rs.fn()} />);
+  render(<BoardGrid layouts={[tile]} onChange={rs.fn()} styleless />);
   const button = screen.getByRole('button', {
     name: 'Изменить размер a справа',
   });
@@ -47,13 +47,13 @@ test('resize announces dimensions through confirmation, including in styleless m
 test('nested groups inherit localized keyboard announcements', () => {
   render(
     <BoardGrid
-      layouts={[{ i: 'g', w: 2, children: [tile] }]}
-      onChange={rs.fn()}
       getKeyboardAnnouncement={({ path, item, cancelled }, phase) =>
         [path.join('/'), item.i, phase, cancelled ? 'cancelled' : item.x].join(
           ' ',
         )
       }
+      layouts={[{ children: [tile], i: 'g', w: 2 }]}
+      onChange={rs.fn()}
     />,
   );
   const button = screen.getByRole('button', { name: 'Переместить a' });

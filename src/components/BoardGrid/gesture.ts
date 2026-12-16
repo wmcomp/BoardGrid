@@ -1,5 +1,6 @@
 import type { Interaction } from './context.js';
 import { type BoardInteractionEvent, itemAt } from './events.js';
+import { type ProjectedChange, tryGroupGrowth } from './groupMove.js';
 import {
   calculateLayout,
   getCompactType,
@@ -48,17 +49,26 @@ export function beginGesture<T extends object>(
   index: number,
   mode: Interaction['mode'],
   handle: ResizeHandle | undefined,
+  button: Element,
   cleanup: () => void,
 ) {
-  const { board, items, cols, rows, path } = state.grid;
+  const grid = state.grid;
+  const { board, items, cols, rows, path } = grid;
   const initialItem = items[index];
   const packing = getCompactType(board.options);
   let started = false;
-  const preview = { current: { dx: 0, dy: 0, items } };
+  const preview: { current: ProjectedChange<T> } = {
+    current: { dx: 0, dy: 0, items },
+  };
+  let showingGrowth = false;
 
-  function project(dx: number, dy: number, previousResize?: LayoutChange<T>) {
+  function project(
+    dx: number,
+    dy: number,
+    previousResize?: LayoutChange<T>,
+  ): ProjectedChange<T> {
     const options = state.grid.board.options;
-    const change = calculateLayout(
+    const local = calculateLayout(
       items,
       index,
       dx,
@@ -67,6 +77,16 @@ export function beginGesture<T extends object>(
       handle,
       options === board.options ? previousResize : undefined,
     );
+    const change =
+      handle || !board.autoGrowGroups || !path.length
+        ? local
+        : tryGroupGrowth(
+            { ...grid, board: state.grid.board },
+            index,
+            dx,
+            dy,
+            local,
+          );
     const next = change.items;
     if (
       handle ||
@@ -85,14 +105,19 @@ export function beginGesture<T extends object>(
           ? card.y !== items[i].y || sharesRows(card, next[index])
           : card.x !== items[i].x || sharesColumns(card, next[index])),
     );
-    return keepGroups ? { ...change, items } : change;
+    return keepGroups ? { dx: change.dx, dy: change.dy, items } : change;
   }
 
   // An inline constraint may be equivalent to its predecessor. Replaying the
   // requested offset (not the final cell after packing) detects a real change.
   function valid() {
-    const { dx, dy, items } = preview.current;
-    return (!dx && !dy) || sameGeometry(project(dx, dy).items, items);
+    const { dx, dy, items, grown } = preview.current;
+    if (!dx && !dy) return true;
+    const next = project(dx, dy);
+    return (
+      sameGeometry(next.grown ?? board.items, grown ?? board.items) &&
+      sameGeometry(next.items, items)
+    );
   }
 
   function notify(
@@ -127,7 +152,7 @@ export function beginGesture<T extends object>(
       layouts:
         transfer?.layouts ??
         (next && next !== items
-          ? replace(board.items, path, next)
+          ? (preview.current.grown ?? replace(board.items, path, next))
           : board.items),
       mode,
       path,
@@ -142,6 +167,11 @@ export function beginGesture<T extends object>(
     notify('start', items);
   };
   function update(transfer?: Transfer<T>) {
+    const { grown } = preview.current;
+    if (grown || showingGrowth) {
+      board.setGrowth(grown ? { layouts: grown, path } : undefined);
+      showingGrowth = !!grown;
+    }
     notify('update', preview.current.items, transfer);
   }
 
@@ -152,18 +182,21 @@ export function beginGesture<T extends object>(
     target: GlobalEventHandlers,
     type: K,
     listener: (event: GlobalEventHandlersEventMap[K]) => void,
+    capture = false,
   ) {
-    target.addEventListener(type, listener);
+    target.addEventListener(type, listener, capture);
     signal.addEventListener(
       'abort',
-      () => target.removeEventListener(type, listener),
+      () => target.removeEventListener(type, listener, capture),
       { once: true },
     );
   }
   function finish(next?: LayoutItem<T>[], transfer?: Transfer<T>) {
     if (signal.aborted) return;
     controller.abort();
+    observer.disconnect();
     state.active = undefined;
+    if (showingGrowth) board.setGrowth();
     state.setPreview();
     cleanup();
     if (started) notify('stop', next, transfer);
@@ -192,15 +225,29 @@ export function beginGesture<T extends object>(
     const current = state.grid;
     if (!sameGeometry(next, current.items))
       current.board.onChange?.(
-        replace(current.board.items, current.path, next),
+        preview.current.grown ??
+          replace(current.board.items, current.path, next),
       );
   }
   const cancel = () => finish();
+  // Removing a focused custom handle need not fire blur or lostpointercapture.
+  // Watch only its ancestor chain, not every mutation inside the widgets.
+  const view = button.ownerDocument.defaultView ?? window;
+  const observer = new view.MutationObserver(() => {
+    if (!button.isConnected || button.matches(':disabled')) cancel();
+  });
+  observer.observe(button, { attributeFilter: ['disabled'] });
+  for (let node = button.parentElement; node; node = node.parentElement) {
+    observer.observe(node, {
+      attributeFilter: node.localName === 'fieldset' ? ['disabled'] : undefined,
+      childList: true,
+    });
+  }
   state.active = { cancel, valid };
-  listen(window, 'keydown', (key) => {
+  listen(view, 'keydown', (key) => {
     if (!key.defaultPrevented && key.key === 'Escape') cancel();
   });
-  listen(window, 'blur', cancel);
+  listen(view, 'blur', cancel);
   return {
     activate,
     cancel,
@@ -210,5 +257,6 @@ export function beginGesture<T extends object>(
     project,
     signal,
     update,
+    view,
   };
 }

@@ -6,12 +6,12 @@ afterEach(() => {
   document.documentElement.scrollTop = 0;
 });
 
-function setup(scrollHeight = 230) {
+function setup(scrollHeight = 230, parent = document.body) {
   const container = document.createElement('div');
   container.style.overflowY = 'auto';
   const board = document.createElement('div');
   container.append(board);
-  document.body.append(container);
+  parent.append(container);
   onTestFinished(() => container.remove());
   Object.defineProperties(container, {
     clientHeight: { value: 200 },
@@ -152,6 +152,28 @@ test('scrolls the nearest container until its original limit, then stops', () =>
   move(200);
   tick();
   expect(onScroll).toHaveBeenCalledTimes(3);
+});
+
+test('hands edge scrolling to the next scrollable ancestor at the inner limit', () => {
+  const outer = document.createElement('div');
+  outer.style.overflowY = 'auto';
+  document.body.append(outer);
+  onTestFinished(() => outer.remove());
+  Object.defineProperties(outer, {
+    clientHeight: { value: 300 },
+    scrollHeight: { value: 500 },
+  });
+  rs.spyOn(outer, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 300, 300),
+  );
+  const { container, move, tick } = setup(215, outer);
+  move(300);
+  tick();
+  expect(container.scrollTop).toBe(15);
+  expect(outer.scrollTop).toBe(0);
+  tick();
+  expect(container.scrollTop).toBe(15);
+  expect(outer.scrollTop).toBeGreaterThan(0);
 });
 
 test('does not snap back after scrolling past the original bottom during a drag', () => {

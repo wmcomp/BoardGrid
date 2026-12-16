@@ -154,20 +154,14 @@ function customPacking<T extends object>(
     if (!position || byId.has(position.i)) return null;
     byId.set(position.i, position);
   }
-  const bottom = grid.rows ?? boundedRows ?? countRows(items);
+  const bottom = boundedRows ?? grid.rows ?? countRows(items);
+  const maxRows = grid.rows ?? Number.MAX_SAFE_INTEGER;
   const packed: LayoutItem<T>[] = [];
   for (const item of items) {
     const position = byId.get(item.i);
     if (!position) return null;
     const { x, y } = position;
     const changed = x !== item.x || y !== item.y;
-    // A new catalog card may have just been placed below the previous
-    // boundary. Keep that first slot, without extending any neighbor's limit.
-    const maxRows =
-      grid.rows ??
-      (item.isBounded
-        ? Math.max(bottom, item.y + item.h)
-        : Number.MAX_SAFE_INTEGER);
     if (
       !Number.isSafeInteger(x) ||
       !Number.isSafeInteger(y) ||
@@ -175,6 +169,9 @@ function customPacking<T extends object>(
       y < 0 ||
       x + item.w > grid.cols ||
       y + item.h > maxRows ||
+      // A new catalog card may keep its initial slot in a grown group.
+      // Existing bounded neighbors still use the previous height.
+      (item.isBounded && y + item.h > Math.max(bottom, item.y + item.h)) ||
       (changed && locked(item))
     )
       return null;

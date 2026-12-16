@@ -205,7 +205,17 @@ export function constrainSize<T extends object>(
     size = ratioSize(size, ratio, bounds, widthDriven);
     // Several widths can round to the same height (and vice versa).
     // Solving back from a limit must never reverse the dragged edge.
-    if ((size[axis] - item[axis]) * delta < 0) return null;
+    const fitted = size[axis] - item[axis];
+    if (fitted * delta < 0) return null;
+    // When the dependent side hits a limit between steps, return to the
+    // last complete step and derive the dependent side from that point.
+    const spacing = widthDriven ? step.x : step.y;
+    if (handle && spacing && fitted % spacing !== 0) {
+      const side = size[axis] - (fitted % spacing);
+      if (side === item[axis]) return null;
+      size = ratioSize({ ...size, [axis]: side }, ratio, bounds, widthDriven);
+      if (size[axis] !== side) return null;
+    }
   }
   const result = options.constrainSize
     ? options.constrainSize(size, context(item, items, options, handle))

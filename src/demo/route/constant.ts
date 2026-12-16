@@ -18,4 +18,11 @@ export const presets = [
 ] as const;
 
 export const featuresParam = 'features';
+export const virtualParam = 'virtual';
 export const returnPresetParam = 'returnPreset';
+
+export const demoOptions = [
+  ...presets.map(({ label, storageKey }) => ({ label, value: storageKey })),
+  { label: 'Возможности сетки', value: featuresParam },
+  { label: 'Виртуализация', value: virtualParam },
+];

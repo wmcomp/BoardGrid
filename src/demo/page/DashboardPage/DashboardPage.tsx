@@ -1,28 +1,23 @@
+import type { DemoNavigation } from '../../components/DemoHeader';
 import {
   DashboardCanvas,
-  type DashboardConfig,
   DashboardDialogs,
   DashboardHeader,
-  DashboardProvider,
   DashboardToolbar,
-  useDashboardControls,
 } from '../../entity/Dashboard';
 
 export function DashboardPage({
-  config,
+  navigation,
   featuresHref,
+  virtualHref,
 }: {
-  config: DashboardConfig;
+  navigation: DemoNavigation;
   featuresHref: string;
+  virtualHref: string;
 }) {
-  const controls = useDashboardControls(config.storageKey);
   return (
-    <DashboardProvider
-      config={config}
-      controls={controls}
-      key={config.storageKey}
-    >
-      <DashboardHeader />
+    <>
+      <DashboardHeader navigation={navigation} />
       <main className="shell">
         <DashboardToolbar />
         <DashboardCanvas />
@@ -34,10 +29,18 @@ export function DashboardPage({
               {' '}
               (откроется в новой вкладке)
             </span>
+          </a>{' '}
+          ·{' '}
+          <a href={virtualHref} rel="noopener noreferrer" target="_blank">
+            Виртуализация
+            <span className="visually-hidden">
+              {' '}
+              (откроется в новой вкладке)
+            </span>
           </a>
         </footer>
       </main>
       <DashboardDialogs />
-    </DashboardProvider>
+    </>
   );
 }

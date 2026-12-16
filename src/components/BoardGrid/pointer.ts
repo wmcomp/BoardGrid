@@ -1,10 +1,16 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { autoScroll } from './autoScroll.js';
 import { clickTolerance } from './constant.js';
+import { itemAt } from './events.js';
 import { beginGesture, type GestureState } from './gesture.js';
 import { countRows, getCompactType } from './layout.js';
 import { measures } from './measures.js';
-import { dropGrid, hasReceiverBelow, prepareDrop } from './pointerDrop.js';
+import {
+  dropGrid,
+  hasReceiverBelow,
+  prepareDrop,
+  watchReceiver,
+} from './pointerDrop.js';
 import { sameGeometry } from './surface.js';
 import type { LayoutItem, ResizeHandle } from './types.js';
 
@@ -58,11 +64,18 @@ export function startPointer<T extends object>(
   state.ignoreClick = true;
   let dragged = false;
   let destination: Element | undefined;
-  // A fieldset can disable the button without re-rendering this surface,
-  // and the pointer may remain still until the control is enabled again.
-  const observer = new MutationObserver(() => {
-    if (currentTarget.matches(':disabled')) cancel();
-  });
+  let lastDrop:
+    | {
+        pointer: PointerEvent;
+        transfer: ReturnType<typeof prepareDrop<T>>;
+      }
+    | undefined;
+  let stopWatching: (() => void) | undefined;
+  function leaveDestination() {
+    lastDrop = undefined;
+    stopWatching?.();
+    destination?.removeAttribute('data-board-drop');
+  }
   const {
     activate,
     cancel,
@@ -72,20 +85,13 @@ export function startPointer<T extends object>(
     project,
     signal,
     update,
-  } = beginGesture(state, index, 'pointer', handle, () => {
-    observer.disconnect();
-    destination?.removeAttribute('data-board-drop');
+    view,
+  } = beginGesture(state, index, 'pointer', handle, currentTarget, () => {
+    leaveDestination();
     element.removeAttribute('data-board-leaving');
     if (currentTarget.hasPointerCapture?.(pointerId))
       currentTarget.releasePointerCapture(pointerId);
   });
-  for (
-    let node: Element | null = currentTarget;
-    node;
-    node = node.parentElement?.closest('fieldset') ?? null
-  ) {
-    observer.observe(node, { attributeFilter: ['disabled'] });
-  }
   // Absolutely positioned cards can preview additional rows without
   // changing the space the source occupies until the drag is committed.
   const reservedRows =
@@ -107,10 +113,21 @@ export function startPointer<T extends object>(
   // by the host must cancel the gesture even if a scrollbar also appeared.
   function trackPreview(before: DOMRect, display: LayoutItem<T>[]) {
     const start = scroll.layoutOrigin(before);
+    const { grown } = preview.current;
     return () => {
       if (signal.aborted || !element) return;
       const after = element.getBoundingClientRect();
-      if (after.width !== before.width) {
+      if (rows !== undefined) {
+        // The group just grew or returned to its original dimensions. Rebase
+        // subsequent pointer deltas on the actual cell size after layout.
+        const group =
+          grown && itemAt(grown, path.slice(0, -1), path[path.length - 1]);
+        cells = measures(element, {
+          ...grid,
+          cols: group?.w ?? grid.cols,
+          rows: group?.h ?? rows,
+        });
+      } else if (after.width !== before.width) {
         const resizingPreview =
           reservedRows !== undefined ||
           minHeight > rect.height ||
@@ -129,10 +146,10 @@ export function startPointer<T extends object>(
           items: display,
           rows: reservedRows,
         });
-        if (!cells.unitX || !cells.unitY) {
-          cancel();
-          return;
-        }
+      }
+      if (!cells.unitX || !cells.unitY) {
+        cancel();
+        return;
       }
       // A centered or RTL grid can shift on either axis when it grows.
       const end = scroll.layoutOrigin(after);
@@ -144,7 +161,7 @@ export function startPointer<T extends object>(
   function move(pointer: PointerEvent, releasing = false) {
     if (pointer.pointerId !== pointerId || !element || !item) return;
     // A synchronous pointerup can precede delivery of the mutation record.
-    if (currentTarget.matches(':disabled')) {
+    if (!currentTarget.isConnected || currentTarget.matches(':disabled')) {
       cancel();
       return;
     }
@@ -154,14 +171,15 @@ export function startPointer<T extends object>(
         clickTolerance
     )
       return;
+    const startingMove = !dragged && !handle;
     activate();
     if (signal.aborted) return;
     dragged = true;
     const origin = element.getBoundingClientRect();
-    // Only a grid without a fixed row count can grow with its preview.
+    // Preview-induced size changes were already measured after layout.
     if (
       origin.width !== cells.rect.width ||
-      (rows !== undefined && origin.height !== rect.height)
+      (rows !== undefined && origin.height !== cells.rect.height)
     ) {
       cancel();
       return;
@@ -170,8 +188,10 @@ export function startPointer<T extends object>(
     const otherGrid = target && target !== element ? target : undefined;
     const changedGrid = otherGrid !== destination;
     if (changedGrid) {
-      destination?.removeAttribute('data-board-drop');
+      leaveDestination();
       destination = otherGrid;
+      stopWatching =
+        destination && watchReceiver(destination, board.transferGroup, cancel);
     }
     // Resolve transfers on release, but keep the last visible layout when
     // the pointer leaves the board without entering another grid.
@@ -191,11 +211,18 @@ export function startPointer<T extends object>(
     );
     const dy = rowsMoved(pointer.clientY - origin.top + shiftY, cells.unitY);
     const changed = lastDx !== dx || lastDy !== dy || changedGrid;
-    if (!changed && !destination) return;
+    if (!changed && !destination) {
+      // Show the same directions as keyboard mode as soon as the pointer
+      // starts dragging, even before the first half-cell is crossed.
+      if (startingMove)
+        state.setPreview({ id, items, mode: 'pointer', reservedRows });
+      return;
+    }
     if (!handle && !item.children && path.length)
       element.setAttribute('data-board-leaving', '');
     const transfer =
       destination && prepareDrop(state.grid, item, destination, pointer);
+    if (destination) lastDrop = { pointer, transfer };
     destination?.setAttribute(
       'data-board-drop',
       transfer ? 'allowed' : 'blocked',
@@ -205,6 +232,7 @@ export function startPointer<T extends object>(
       update(transfer);
       return;
     }
+    const wasGrown = !!preview.current.grown;
     if (!destination) {
       const previous = preview.current;
       const change = project(
@@ -261,7 +289,9 @@ export function startPointer<T extends object>(
     const display = preview.current.items;
     state.setPreview({
       afterLayout:
-        rows === undefined ? trackPreview(origin, display) : undefined,
+        rows === undefined || wasGrown || preview.current.grown
+          ? trackPreview(origin, display)
+          : undefined,
       handle,
       id,
       items: display,
@@ -270,24 +300,53 @@ export function startPointer<T extends object>(
       reservedRows,
     });
   }
-  listen(window, 'pointermove', (pointer) => {
+  listen(view, 'pointermove', (pointer) => {
     if (pointer.pointerId !== pointerId) return;
     move(pointer);
     if (dragged) scroll.update(pointer);
   });
-  listen(window, 'pointerup', (pointer) => {
+  function release(pointer: PointerEvent) {
     if (pointer.pointerId !== pointerId) return;
     move(pointer, true);
     if (signal.aborted) return;
     state.ignoreClick = dragged;
-    const drop =
-      destination && prepareDrop(state.grid, item, destination, pointer);
-    if (destination && !drop) cancel();
-    else confirm(drop);
-  });
-  const abort = (pointer: PointerEvent) => {
-    if (pointer.pointerId === pointerId) cancel();
-  };
-  listen(window, 'pointercancel', abort);
-  listen(window, 'lostpointercapture', abort);
+    if (!destination) return confirm();
+    const drop = prepareDrop(state.grid, item, destination, pointer);
+    if (!drop) return cancel();
+    // Recheck both layouts at the previewed point. A stable constraint can
+    // start returning another cell without causing a render or pointermove.
+    if (
+      lastDrop &&
+      lastDrop.pointer.clientX === pointer.clientX &&
+      lastDrop.pointer.clientY === pointer.clientY
+    ) {
+      const previous = lastDrop.transfer;
+      if (
+        !previous ||
+        !sameGeometry(previous.layouts, drop.layouts) ||
+        !sameGeometry(previous.remaining, drop.remaining)
+      )
+        return cancel();
+    }
+    confirm(drop);
+  }
+  function abort(pointer: PointerEvent) {
+    if (pointer.pointerId !== pointerId) return;
+    // Chrome can report lost capture immediately before the matching mouse
+    // release. Only pointerup may commit, and a missing release still cancels.
+    if (
+      pointer.type === 'lostpointercapture' &&
+      pointer.pointerType === 'mouse' &&
+      pointer.buttons === 0 &&
+      pointer.button === 0
+    ) {
+      view.setTimeout(cancel, 0);
+      return;
+    }
+    cancel();
+  }
+  // A widget may stop propagation before the release bubbles to the window.
+  listen(view, 'pointerup', release, true);
+  listen(view, 'pointercancel', abort, true);
+  listen(view, 'lostpointercapture', abort, true);
 }

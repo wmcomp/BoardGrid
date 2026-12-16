@@ -21,9 +21,12 @@ export const kinds: (keyof typeof catalog)[] = [
 ];
 export const storageKey = 'board-grid.dashboard.v1';
 export const defaultGrid = {
+  autoGrowGroups: false,
   autoPlaceOnDrop: true,
+  preventCollision: false,
   resizable: true,
   verticalCompact: false,
+  virtualize: false,
 };
 export const maxNameLength = 64;
 export const periods = [7, 30, 90] as const;

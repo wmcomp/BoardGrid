@@ -1,10 +1,45 @@
+import { groupGridSelector } from './constant.js';
 import { dropPosition } from './measures.js';
-import type { Surface } from './surface.js';
+import { compatibleSurface, type Surface } from './surface.js';
 import { planTransfer } from './transfer.js';
 import type { LayoutItem } from './types.js';
 
 // A target is only visible to another surface in the same tree or explicit transfer group.
 export const surfaces = new WeakMap<Element, unknown>();
+
+// The gesture belongs to the source, but a linked receiver can change its
+// layout while the pointer is stationary. Subscribe only for the current hit.
+const incoming = new WeakMap<Element, Set<() => void>>();
+
+export function updateSurface<T extends object>(
+  element: Element,
+  previous: Surface<T>,
+  next: Surface<T>,
+) {
+  surfaces.set(element, next);
+  if (incoming.has(element) && !compatibleSurface(previous, next))
+    cancelIncoming(element);
+}
+
+export function watchReceiver(
+  element: Element,
+  transferGroup: string | undefined,
+  cancel: () => void,
+) {
+  const target = surfaces.get(element) as Surface<object> | undefined;
+  if (!transferGroup || target?.board.transferGroup !== transferGroup) return;
+  const listeners = incoming.get(element) ?? new Set<() => void>();
+  incoming.set(element, listeners);
+  listeners.add(cancel);
+  return () => {
+    listeners.delete(cancel);
+    if (!listeners.size) incoming.delete(element);
+  };
+}
+
+export function cancelIncoming(element: Element) {
+  for (const cancel of incoming.get(element) ?? []) cancel();
+}
 
 // An expanding source would keep pushing a linked board down before the
 // pointer can reach it. Check the initial flow once, not on every move.
@@ -33,20 +68,33 @@ export function dropGrid(
   origin: Element,
   movingGroup: boolean,
 ) {
-  const hit = document.elementFromPoint?.(pointer.clientX, pointer.clientY);
+  const hit = origin.ownerDocument.elementFromPoint?.(
+    pointer.clientX,
+    pointer.clientY,
+  );
   const area = hit?.closest<HTMLElement>(
     '[data-board-grid], [data-board-group]',
   );
-  if (!area) return;
+  if (!area || !hit) return;
+  // The frame and resize handles belong to the edge of the current grid.
+  // Crossing its padding must not turn a local reorder into a transfer.
+  if (
+    area.hasAttribute('data-board-group') &&
+    origin.closest('[data-board-group]') === area &&
+    (hit === area ||
+      hit.closest('[data-resize]') ||
+      origin.parentElement?.contains(hit))
+  )
+    return origin;
   if (movingGroup) {
     // The children under a dragged group are not drop targets for that group.
     if (origin.contains(area)) return origin;
     return area.closest('[data-board-grid]');
   }
   if (area.hasAttribute('data-board-grid')) return area;
-  // A group's header and padding also accept drops. Its own header lets a
-  // child leave the group even if the parent is entirely occupied by groups.
-  const inner = area.querySelector('[data-board-grid]');
+  // An incoming card can use the full group. The source group's header
+  // lets a child return to a parent occupied entirely by groups.
+  const inner = area.querySelector(groupGridSelector);
   return inner === origin ? area.closest('[data-board-grid]') : inner;
 }
 
@@ -64,8 +112,6 @@ export function prepareDrop<T extends object>(
         from.board.transferGroup !== to.board.transferGroup))
   )
     return;
-  const position = dropPosition(element, to, event, item);
-  if (!position) return;
   const plan = planTransfer(
     from.board.items,
     to.board.items,
@@ -74,10 +120,11 @@ export function prepareDrop<T extends object>(
       autoPlace: to.board.autoPlaceOnDrop,
       ...to.board.options,
       from: from.path,
-      position,
       to: to.path,
     },
     from.board.options,
+    false,
+    (fitted) => dropPosition(element, to, event, fitted),
   );
   if (!plan || to.board.canDrop?.(plan.result) === false) return;
   return {
@@ -87,5 +134,6 @@ export function prepareDrop<T extends object>(
     },
     destinationPath: to.path,
     layouts: plan.result,
+    remaining: plan.remaining,
   };
 }

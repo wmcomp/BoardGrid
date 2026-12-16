@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Locator } from 'playwright-core';
 import {
   afterPaint,
   cardGeometry,
@@ -7,6 +8,74 @@ import {
   fixture,
   openApp,
 } from './fixtures.ts';
+
+async function narrowReceiver(target: Locator) {
+  await target.evaluate((grid) => {
+    const container = grid.closest('section');
+    if (container) container.style.width = '300px';
+  });
+  await target
+    .page()
+    .locator('[data-board-grid="target"][style*="--board-columns: 2"]')
+    .waitFor();
+  await afterPaint(target.page());
+}
+
+test('a receiving breakpoint change cancels the transfer before pointerup', async (t) => {
+  const page = await openApp(t, fixture, '?case=responsive-transfer');
+  const target = page.locator('[data-board-grid="target"]');
+  const handle = page.getByRole('button', { name: 'Переместить a' });
+  await drag(page, handle, 0, 126);
+  await afterPaint(page);
+  assert.equal(await target.getAttribute('data-board-drop'), 'allowed');
+  await narrowReceiver(target);
+  assert.equal(await target.getAttribute('data-board-drop'), null);
+  await page.mouse.up();
+  await afterPaint(page);
+  const main = page.locator('main');
+  assert.equal(await main.getAttribute('data-sent'), '0');
+  assert.equal(await main.getAttribute('data-received'), '0');
+  await drag(page, handle, 0, 126);
+  await page.mouse.up();
+  await target.locator('[data-board-card="a"]').waitFor();
+  assert.equal(await main.getAttribute('data-sent'), '1');
+  assert.equal(await main.getAttribute('data-received'), '1');
+});
+
+test('a cancelled drop from another window does not block the next external drag', async (t) => {
+  const page = await openApp(t, fixture, '?case=responsive-transfer');
+  const target = page.locator('[data-board-grid="target"]');
+  const box = await target.boundingBox();
+  assert.ok(box);
+  // Chromium dispatches no dragstart or dragend in the receiving document.
+  const session = await page.context().newCDPSession(page);
+  const send = (type: 'dragEnter' | 'dragOver' | 'drop') =>
+    session.send('Input.dispatchDragEvent', {
+      data: {
+        dragOperationsMask: 1,
+        items: [{ data: 'external', mimeType: 'text/plain' }],
+      },
+      type,
+      x: box.x + 60,
+      y: box.y + 50,
+    });
+  const placeholder = target.locator('[data-board-placeholder]');
+  await send('dragEnter');
+  await send('dragOver');
+  await placeholder.waitFor();
+  await narrowReceiver(target);
+  await send('dragOver');
+  await send('drop');
+  await afterPaint(page);
+  assert.equal(await placeholder.count(), 0);
+  assert.equal(await page.locator('main').getAttribute('data-received'), '0');
+  await send('dragEnter');
+  await send('dragOver');
+  await placeholder.waitFor();
+  await send('drop');
+  await target.locator('[data-board-card="external"]').waitFor();
+  assert.equal(await page.locator('main').getAttribute('data-received'), '1');
+});
 
 test('native catalog drop uses the preview cell and reads data on drop inside a scaled board', async (t) => {
   const page = await openApp(t, fixture, '?case=catalog');
@@ -31,21 +100,33 @@ test('native catalog drop uses the preview cell and reads data on drop inside a 
   );
 });
 
-test('touch catalog drops use the selected source and clear their preview', async (t) => {
+test('cancelling a catalog touch clears the preview and lets the next touch drop', async (t) => {
   const page = await openApp(t, fixture, '?case=catalog', { hasTouch: true });
   const source = await page.locator('[data-catalog]').boundingBox();
   const board = await page.locator('[data-board-grid]').boundingBox();
   assert.ok(source && board);
   const session = await page.context().newCDPSession(page);
+  const start = async () => {
+    await session.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ x: source.x + 5, y: source.y + 5 }],
+      type: 'touchStart',
+    });
+    await session.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ x: board.x + 140, y: board.y + 65 }],
+      type: 'touchMove',
+    });
+    await page.locator('[data-board-placeholder]').waitFor();
+  };
+  await start();
   await session.send('Input.dispatchTouchEvent', {
-    touchPoints: [{ x: source.x + 5, y: source.y + 5 }],
-    type: 'touchStart',
+    touchPoints: [],
+    type: 'touchCancel',
   });
-  await session.send('Input.dispatchTouchEvent', {
-    touchPoints: [{ x: board.x + 140, y: board.y + 65 }],
-    type: 'touchMove',
-  });
-  await page.locator('[data-board-placeholder]').waitFor();
+  await afterPaint(page);
+  assert.equal(await page.locator('[data-board-placeholder]').count(), 0);
+  assert.equal(await page.locator('[data-board-drop]').count(), 0);
+  assert.equal(await page.locator('main').getAttribute('data-received'), '0');
+  await start();
   await session.send('Input.dispatchTouchEvent', {
     touchPoints: [],
     type: 'touchEnd',

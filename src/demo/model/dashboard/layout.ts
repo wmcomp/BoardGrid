@@ -1,7 +1,14 @@
-import { createLayout, type LayoutInput } from '../../../components/BoardGrid';
+import {
+  createLayout,
+  displacedByPriority,
+  type GridBox,
+  type LayoutInput,
+} from '../../../components/BoardGrid';
 import { widgetSize } from './cards';
 import { compactCols, desktopCols, groupSize } from './constant';
 import type { Card, Position, Widget } from './types';
+
+type SizedCard = LayoutInput<Widget> & Pick<Position, 'h' | 'w'>;
 
 export function position(
   { x, y, w, h }: Position,
@@ -36,11 +43,7 @@ function project(items: Card[], compact: boolean, previous?: Card[]): Card[] {
     return { h: card.h, w: card.w };
   }
 
-  function tile(
-    item: Card,
-    cols: number,
-    parent?: string,
-  ): LayoutInput<Widget> {
+  function tile(item: Card, cols: number, parent?: string): SizedCard {
     if (!item.payload) throw new RangeError('Missing widget data');
     const defaults = widgetSize(item.payload.kind, compact);
     const { x, y, w = defaults.w, h = defaults.h } = prior(item, parent);
@@ -55,7 +58,8 @@ function project(items: Card[], compact: boolean, previous?: Card[]): Card[] {
   }
 
   const cols = compact ? compactCols : desktopCols;
-  const inputs: LayoutInput<Widget>[] = [];
+  const inputs: SizedCard[] = [];
+  const growing: (GridBox & { input: SizedCard })[] = [];
   for (const item of items) {
     if (!item.children) {
       inputs.push(tile(item, cols));
@@ -91,7 +95,7 @@ function project(items: Card[], compact: boolean, previous?: Card[]): Card[] {
     const grew = width !== w || height !== h;
     // A transfer has to fit a pinned group at both breakpoints.
     if (previous && item.static && grew) return previous;
-    inputs.push({
+    const input = {
       ...item,
       children,
       h: height,
@@ -99,13 +103,69 @@ function project(items: Card[], compact: boolean, previous?: Card[]): Card[] {
       w: width,
       x: grew ? undefined : x,
       y: grew ? undefined : y,
-    });
+    };
+    inputs.push(input);
+    if (
+      grew &&
+      x !== undefined &&
+      y !== undefined &&
+      x + width <= cols &&
+      Number.isSafeInteger(y + height)
+    ) {
+      growing.push({ h: height, i: item.i, input, w: width, x, y });
+    }
+  }
+
+  // Reserve unchanged cards first, including those after the expanding group.
+  // Only groups that no longer fit need automatic placement.
+  if (growing.length) {
+    const reserved = inputs.filter(
+      (item): item is Card => item.x !== undefined && item.y !== undefined,
+    );
+    const displaced = displacedByPriority([reserved, growing]);
+    for (const { i, input, x, y } of growing) {
+      if (displaced.has(i)) continue;
+      input.x = x;
+      input.y = y;
+    }
   }
   return createLayout<Widget>(inputs, { cols });
 }
 
 export function compactLayout(items: Card[]): Card[] {
   return project(items, true);
+}
+
+/** Check a single transfer against the inactive layout without rebuilding the board. */
+export function createDropCheck(items: Card[], compact: boolean) {
+  if (!items.some((item) => item.static && item.children)) return () => true;
+  const other = compact ? items : compactLayout(items);
+  const pinned = new Map<string, Card>();
+  const widgets = new Map<string, Card>();
+  for (const item of other) {
+    if (!item.children) widgets.set(item.i, item);
+    else {
+      if (item.static) pinned.set(item.i, item);
+      for (const child of item.children) widgets.set(child.i, child);
+    }
+  }
+  return (next: Card[]) => {
+    for (const target of next) {
+      if (!target.static || !target.children) continue;
+      const group = pinned.get(target.i);
+      if (!group?.children || target.children.length <= group.children.length)
+        continue;
+      // transferItem appends the incoming widget. Its old parent has no
+      // bearing on the new automatic position, only its dimensions matter.
+      const incoming = widgets.get(
+        target.children[target.children.length - 1].i,
+      );
+      if (!incoming) return false;
+      const previous = [group, incoming];
+      return project([target], !compact, previous) !== previous;
+    }
+    return true;
+  };
 }
 
 // Both projections retain the input order. Store compact geometry next to each desktop card.

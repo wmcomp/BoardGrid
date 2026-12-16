@@ -2,6 +2,12 @@ import { historyLimit } from './constant';
 import { compactLayout } from './layout';
 import type { Card, Dashboard, History } from './types';
 
+function sameName(a: Card['title'], b: Card['title']) {
+  return typeof a === 'string' && typeof b === 'string'
+    ? a.trim() === b.trim()
+    : a === b;
+}
+
 function sameCards(a: Card[], b: Card[]): boolean {
   return (
     a.length === b.length &&
@@ -14,8 +20,8 @@ function sameCards(a: Card[], b: Card[]): boolean {
         item.w === other.w &&
         item.h === other.h &&
         !!item.static === !!other.static &&
-        item.title === other.title &&
-        item.payload?.name === other.payload?.name &&
+        sameName(item.title, other.title) &&
+        sameName(item.payload?.name, other.payload?.name) &&
         item.payload?.kind === other.payload?.kind &&
         (item.children
           ? !!other.children && sameCards(item.children, other.children)
@@ -30,10 +36,13 @@ function sameCards(a: Card[], b: Card[]): boolean {
 export function sameDashboard(a: Dashboard, b: Dashboard) {
   if (
     a.days !== b.days ||
-    a.title !== b.title ||
-    a.grid.verticalCompact !== b.grid.verticalCompact ||
+    !sameName(a.title, b.title) ||
+    a.grid.autoGrowGroups !== b.grid.autoGrowGroups ||
     a.grid.autoPlaceOnDrop !== b.grid.autoPlaceOnDrop ||
-    a.grid.resizable !== b.grid.resizable
+    a.grid.preventCollision !== b.grid.preventCollision ||
+    a.grid.resizable !== b.grid.resizable ||
+    a.grid.verticalCompact !== b.grid.verticalCompact ||
+    a.grid.virtualize !== b.grid.virtualize
   )
     return false;
   if (a.items === b.items) return true;

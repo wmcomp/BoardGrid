@@ -9,9 +9,9 @@ function occupancy(boundaries: Set<number>) {
     return value;
   }
   return {
+    hits: (box: GridBox) => query(offset(box.x), offset(box.x + box.w)) > box.y,
     reserve: (box: GridBox) =>
       add(offset(box.x), offset(box.x + box.w), box.y + box.h),
-    hits: (box: GridBox) => query(offset(box.x), offset(box.x + box.w)) > box.y,
   };
 }
 

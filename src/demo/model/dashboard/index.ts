@@ -6,7 +6,7 @@ export {
   ungroup,
   widgetDestinations,
 } from './actions';
-export { group, newId, widget } from './cards';
+export { group, newId, positionHints, widget } from './cards';
 export {
   catalog,
   compactCols,
@@ -21,6 +21,7 @@ export { history, sameDashboard } from './history';
 export {
   collapseRows,
   compactLayout,
+  createDropCheck,
   saveCompact,
   saveDesktop,
 } from './layout';

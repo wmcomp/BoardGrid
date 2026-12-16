@@ -8,7 +8,7 @@ export function useKeyboardAnnouncements<T extends object>(
   format: Presentation<T>['getKeyboardAnnouncement'],
 ) {
   const previous = useRef<LayoutItem<T> | undefined>(undefined);
-  const [announcement, setAnnouncement] = useState({ text: '', revision: 0 });
+  const [announcement, setAnnouncement] = useState({ revision: 0, text: '' });
   const announce: KeyboardListener<T> = (event, phase) => {
     const { item, handle, cancelled } = event;
     const last = previous.current;
@@ -34,7 +34,7 @@ export function useKeyboardAnnouncements<T extends object>(
       ? format(event, unchanged ? 'unchanged' : phase)
       : `${result}${label}, ${details}.`;
     // Replace the text node so a second blocked step is also announced.
-    setAnnouncement(({ revision }) => ({ text, revision: revision + 1 }));
+    setAnnouncement(({ revision }) => ({ revision: revision + 1, text }));
   };
-  return { announcement, announce };
+  return { announce, announcement };
 }

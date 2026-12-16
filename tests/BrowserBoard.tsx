@@ -34,6 +34,231 @@ function BrowserBoard() {
   const [sourceChanges, setSourceChanges] = useState<LayoutItem[][]>([]);
   const [targetChanges, setTargetChanges] = useState<LayoutItem[][]>([]);
   const [variants, setVariants] = useState<ResponsiveLayouts>({ wide: [card] });
+  if (scenario === 'virtual') {
+    const probe = params.get('probe');
+    if (probe) {
+      const count = probe === 'scroll' || probe === 'shadow' ? 3 : 200;
+      const cards = Array.from({ length: count }, (_, i) => ({
+        i: String(i),
+        title: 'Report',
+        y: 15 + i,
+      }));
+      const content = (
+        <main>
+          <button type="button">Before</button>
+          <BoardGrid
+            cols={1}
+            layouts={cards}
+            renderItem={
+              probe === 'plain'
+                ? undefined
+                : ({ i }) => {
+                    if (probe === 'radio')
+                      return (
+                        <input
+                          aria-label={i}
+                          checked={i === params.get('checked')}
+                          name="option"
+                          readOnly
+                          type="radio"
+                        />
+                      );
+                    if (probe === 'scroll')
+                      return (
+                        <div style={{ height: 40, overflow: 'auto' }}>
+                          <div style={{ height: 90 }}>More rows</div>
+                        </div>
+                      );
+                    if (probe === 'shadow')
+                      return (
+                        <div
+                          ref={(node) => {
+                            if (!node || node.shadowRoot) return;
+                            const button = document.createElement('button');
+                            button.textContent = i;
+                            node.attachShadow({ mode: 'open' }).append(button);
+                          }}
+                        />
+                      );
+                    if ((probe === 'late' || probe === 'hint') && i === '130')
+                      return <button type="button">Details</button>;
+                    return <div>Text</div>;
+                  }
+            }
+            rowHeight={100}
+            rows={count + 30}
+            virtualize={{
+              isItemFocusable:
+                probe === 'hint' ? ({ i }) => i === '130' : undefined,
+              overscan: 0,
+            }}
+          />
+          {probe === 'pair' && (
+            <BoardGrid
+              layouts={[{ i: 'next', y: 15 }]}
+              onChange={() => {}}
+              rowHeight={100}
+              virtualize
+            />
+          )}
+          <button type="button">After</button>
+        </main>
+      );
+      return params.has('dialog') ? (
+        <dialog style={{ width: 400 }}>{content}</dialog>
+      ) : (
+        content
+      );
+    }
+    if (params.has('explicit')) {
+      const cards = Array.from({ length: 25 }, (_, y) => ({
+        ...card,
+        i: String(y),
+        y,
+      }));
+      return (
+        <BoardGrid
+          cols={1}
+          layouts={cards}
+          rowHeight={900}
+          virtualize={{ overscan: 0 }}
+        >
+          <BoardCard layout={cards[0]}>
+            <input
+              aria-label="First"
+              defaultChecked
+              name="choice"
+              type="radio"
+            />
+            <input aria-label="Second" name="choice" type="radio" />
+          </BoardCard>
+          {cards
+            .slice(1)
+            .reverse()
+            .map((item) => (
+              <BoardCard key={item.i} layout={item}>
+                <button disabled={item.y > 2} type="button">
+                  {item.i}
+                </button>
+              </BoardCard>
+            ))}
+        </BoardGrid>
+      );
+    }
+    if (params.has('inputs') || params.has('sparse')) {
+      const sparse = params.has('sparse');
+      const items = Array.from({ length: sparse ? 2 : 1000 }, (_, y) => ({
+        i: String(y),
+        isResizable: false,
+        y: sparse ? 15 + y * 10 : y,
+      }));
+      return (
+        <main>
+          <button type="button">Before</button>
+          <BoardGrid
+            cols={1}
+            layouts={items}
+            onChange={sparse ? () => {} : undefined}
+            renderItem={({ i }) => {
+              if (sparse) return null;
+              if (params.has('svg') && i === '9')
+                return (
+                  <svg aria-label="Chart" height={50} width={100}>
+                    <a href="#details">
+                      <text y={20}>Details</text>
+                    </a>
+                  </svg>
+                );
+              return <input aria-label={i} />;
+            }}
+            rowHeight={100}
+            rows={sparse ? 40 : undefined}
+            virtualize={{
+              isItemFocusable: params.has('skipWidgets')
+                ? () => false
+                : undefined,
+              overscan: 0,
+            }}
+          />
+          <button type="button">After</button>
+        </main>
+      );
+    }
+    if (params.has('nested'))
+      return (
+        <BoardGrid
+          cols={3}
+          layouts={[card, { ...group, children: [{ ...card, i: 'b' }], y: 1 }]}
+          onChange={() => {}}
+          rowHeight={100}
+          rows={40}
+          virtualize
+        />
+      );
+    if (params.has('tab'))
+      return (
+        <main style={{ height: 100, overflowY: 'auto' }}>
+          <BoardGrid
+            cols={1}
+            layouts={Array.from({ length: 100 }, (_, i) => ({
+              i: String(i),
+              isResizable: false,
+              y: i,
+            }))}
+            onChange={() => {}}
+            rowHeight={100}
+            virtualize={{ overscan: 0 }}
+          />
+        </main>
+      );
+    // Leave the first column clear for moving and growing the editable card.
+    const layouts = [
+      card,
+      ...Array.from({ length: 100 }, (_, y) => ({
+        i: `row-${y}`,
+        static: true,
+        x: 1,
+        y,
+      })),
+      {
+        children: [
+          { h: 1, i: 'first', w: 1, x: 0, y: 0 },
+          { h: 1, i: 'last', w: 1, x: 0, y: 13 },
+        ],
+        h: 14,
+        i: 'tall',
+        x: 2,
+        y: 14,
+      },
+    ];
+    if (params.has('window'))
+      return (
+        <main style={{ overflowAnchor: 'none', width: 600 }}>
+          <ResponsiveBoardGrid
+            breakpoints={{ wide: 0 }}
+            cols={{ wide: 6 }}
+            layouts={{ wide: layouts }}
+            virtualize={{ overscan: 0 }}
+          />
+        </main>
+      );
+    return (
+      <main
+        data-h={card.h}
+        data-y={card.y}
+        style={{ height: 270, overflowY: 'auto', width: 600 }}
+      >
+        <BoardGrid
+          cols={3}
+          gap={[10, 20]}
+          layouts={layouts}
+          onChange={([next]) => setCard(next)}
+          rowHeight={80}
+          virtualize={!params.has('off')}
+        />
+      </main>
+    );
+  }
   if (scenario === 'adaptive') {
     return (
       <main style={{ width: 640 }}>
@@ -93,6 +318,39 @@ function BrowserBoard() {
             rowHeight={80}
             rows={4}
             transformScale={0.5}
+          />
+        </section>
+      </main>
+    );
+  }
+  if (scenario === 'responsive-transfer') {
+    return (
+      <main
+        data-received={targetChanges.length}
+        data-sent={sourceChanges.length}
+        style={{ width: 400 }}
+      >
+        <BoardGrid
+          cols={4}
+          group="source"
+          layouts={sourceChanges.at(-1) ?? [card]}
+          onChange={(next) => setSourceChanges((all) => [...all, next])}
+          rowHeight={100}
+          transferGroup="pair"
+        />
+        <section>
+          <ResponsiveBoardGrid
+            breakpoints={{ narrow: 0, wide: 360 }}
+            cols={{ narrow: 2, wide: 4 }}
+            dropConfig={{ item: { i: 'external' } }}
+            group="target"
+            layouts={{ wide: targetChanges.at(-1) ?? [] }}
+            onChange={(_layouts, _breakpoint, next) =>
+              setTargetChanges((all) => [...all, next])
+            }
+            rowHeight={100}
+            rows={2}
+            transferGroup="pair"
           />
         </section>
       </main>

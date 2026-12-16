@@ -12,18 +12,33 @@ export function useContainerWidth({
   const containerRef = useCallback(
     (node: HTMLElement | null) => {
       if (!node || fixed) return;
-      if (typeof ResizeObserver === 'undefined') {
-        const measure = () => setMeasured(node.getBoundingClientRect().width);
+      const view = node.ownerDocument.defaultView ?? window;
+      if (typeof view.ResizeObserver === 'undefined') {
+        const measure = () => {
+          // ResizeObserver reports the unscaled content box. clientWidth
+          // excludes borders and scrollbars, but includes both paddings.
+          const style = view.getComputedStyle(node);
+          const left = Number.parseFloat(style.paddingLeft) || 0;
+          const right = Number.parseFloat(style.paddingRight) || 0;
+          setMeasured(Math.max(0, node.clientWidth - left - right));
+        };
         measure();
-        window.addEventListener('resize', measure);
-        return () => window.removeEventListener('resize', measure);
+        view.addEventListener('resize', measure);
+        return () => {
+          view.removeEventListener('resize', measure);
+          setMeasured(undefined);
+        };
       }
 
-      const observer = new ResizeObserver(([entry]) => {
+      const observer = new view.ResizeObserver(([entry]) => {
         if (entry) setMeasured(entry.contentRect.width);
       });
       observer.observe(node);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        // A replacement node or a return from fixed width needs a fresh reading.
+        setMeasured(undefined);
+      };
     },
     [fixed],
   );

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { type TestContext, test } from 'node:test';
-import { afterPaint, cardGeometry, openApp, openDemo } from './fixtures.ts';
+import {
+  afterPaint,
+  cardGeometry,
+  drag,
+  openApp,
+  openDemo,
+} from './fixtures.ts';
 
 async function openFeatures(t: TestContext) {
   const page = await openApp(t, 'dist', '/?example=features', {
@@ -23,6 +29,93 @@ test('the feature example returns to the selected preset with its query and hash
   await page.getByRole('button', { name: 'К дашборду' }).click();
   await page.getByRole('heading', { name: 'Финансы' }).waitFor();
   assert.equal(page.url(), dashboard);
+});
+
+test('advanced grid options take effect immediately and reset with the example', async (t) => {
+  const page = await openFeatures(t);
+  const board = page.locator('[data-example-board] [data-board-grid]');
+  const source = page.locator('[data-example-catalog="sources"]');
+  const extra = board.locator('[data-board-card="extra-5"]');
+  const revenue = board.locator('[data-board-card="revenue"]');
+  const summary = page.getByText('Дополнительные настройки', { exact: true });
+  const auto = page.getByLabel('Авторазмещение при переносе');
+  const resize = page.getByLabel('Изменение размера');
+  const virtual = page.getByLabel('Виртуализация');
+  const transform = page.getByLabel('Позиционирование через transform');
+  const targetPosition = { x: 70, y: 50 };
+
+  assert.ok(await auto.isHidden());
+  await summary.click();
+  assert.ok(await auto.isChecked());
+  assert.ok(await resize.isChecked());
+  assert.ok(!(await virtual.isChecked()));
+  assert.ok(!(await transform.isChecked()));
+  await auto.uncheck();
+  await resize.uncheck();
+  await virtual.check();
+  await transform.check();
+  assert.equal(await board.locator('[data-resize]').count(), 0);
+  assert.ok((await board.locator('[data-board-edge]').count()) > 0);
+  assert.equal(await board.getAttribute('data-board-position'), 'transform');
+
+  await summary.click();
+  await source.dragTo(board, { targetPosition });
+  await extra.waitFor();
+  assert.deepEqual(await cardGeometry(extra), [0, 0, 2, 2]);
+  assert.notDeepEqual(await cardGeometry(revenue), [0, 0, 2, 2]);
+
+  await page.getByRole('button', { name: 'Сбросить пример' }).click();
+  assert.equal(await extra.count(), 0);
+  assert.equal(await board.locator('[data-resize]').count(), 4);
+  assert.equal(await board.locator('[data-board-edge]').count(), 0);
+  assert.equal(await board.getAttribute('data-board-position'), null);
+  await source.dragTo(board, { targetPosition });
+  await extra.waitFor();
+  assert.deepEqual(await cardGeometry(revenue), [0, 0, 2, 2]);
+  assert.notDeepEqual(await cardGeometry(extra), [0, 0, 2, 2]);
+});
+
+test('the feature example commits a catalog card on the first drag even if pointerup stops bubbling', async (t) => {
+  const page = await openFeatures(t);
+  const board = page.locator('[data-example-board] [data-board-grid]');
+  const card = (id: string) => board.locator(`[data-board-card="${id}"]`);
+  const move = async (id: string, dx: number, dy: number) => {
+    await drag(page, card(id).locator('[data-board-drag]'), dx, dy);
+    await page.mouse.up();
+    await afterPaint(page);
+  };
+  await move('orders', -180, 0);
+  await move('average', 540, -186);
+  await move('conversion', -720, -62);
+  await page.locator('[data-example-catalog="sources"]').dragTo(board, {
+    targetPosition: { x: 906, y: 180 },
+  });
+  await move('extra-5', 0, 186);
+  await page.locator('[data-example-catalog="categories"]').dragTo(board, {
+    targetPosition: { x: 180, y: 366 },
+  });
+  const visitors = card('extra-5');
+  assert.deepEqual(await cardGeometry(visitors), [4, 5, 2, 2]);
+  assert.deepEqual(await cardGeometry(card('extra-6')), [0, 5, 2, 2]);
+
+  // Release over empty space just to the right of the snapped card.
+  const handle = visitors.locator('[data-board-drag]');
+  await drag(page, handle, -300, -190, 10);
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(visitors), [2, 2, 2, 2]);
+  await board.evaluate((node) => {
+    node.addEventListener('pointerup', (event) => event.stopPropagation(), {
+      once: true,
+    });
+  });
+  await page.mouse.up();
+  await afterPaint(page);
+  assert.equal(await visitors.getAttribute('data-board-active'), null);
+  assert.deepEqual(await cardGeometry(visitors), [2, 2, 2, 2]);
+  assert.equal(
+    await page.locator('main output').first().textContent(),
+    'Посетители · столбец 3, строка 3',
+  );
 });
 
 test('adding from the catalog reserves the visible cells after horizontal packing', async (t) => {

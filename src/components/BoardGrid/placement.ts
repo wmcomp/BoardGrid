@@ -1,5 +1,6 @@
+import { constrainSize, limits } from './constraints.js';
 import { locked } from './packing.js';
-import { overlaps } from './policy.js';
+import { type GridOptions, overlaps } from './policy.js';
 import type { LayoutInput, LayoutItem } from './types.js';
 
 type Box = Pick<LayoutItem, 'x' | 'y' | 'w' | 'h'>;
@@ -67,6 +68,47 @@ function placeFirstFree<T extends object>(
       rowStart++;
   }
   return null;
+}
+
+// Shrinking the longer side of a proportional card never increases its
+// rounded shorter side. Probe only built-in geometry, then let the application
+// approve or adjust the selected size once, outside the binary search.
+export function fitProportionalCard<T extends object>(
+  card: LayoutItem<T>,
+  proposed: LayoutItem<T>,
+  items: LayoutItem<T>[],
+  grid: GridOptions & { cols: number },
+  rows: number,
+) {
+  if (card.aspectRatio === undefined || card.isResizable === false) return;
+  const byWidth = card.aspectRatio >= 1;
+  const bounds = limits(card, proposed.w, Math.min(proposed.h, rows));
+  let low = byWidth ? bounds.minW : bounds.minH;
+  let high = byWidth ? bounds.maxW : bounds.maxH;
+  const obstacles = [...items].sort(byBottom);
+  let best: Pick<Box, 'w' | 'h'> | undefined;
+  while (low <= high) {
+    const side = low + Math.floor((high - low) / 2);
+    const request = byWidth ? { h: card.h, w: side } : { h: side, w: card.w };
+    const size = constrainSize(card, items, request, bounds, {
+      cols: grid.cols,
+    });
+    if (
+      size &&
+      placeFirstFree(
+        { ...card, ...size, x: 0, y: 0 },
+        obstacles,
+        rows,
+        grid.cols - size.w,
+      )
+    ) {
+      best = request;
+      low = side + 1;
+    } else high = side - 1;
+  }
+  if (!best) return;
+  const size = constrainSize(card, items, best, bounds, grid);
+  if (size) return { ...card, ...size };
 }
 
 export function fillGaps<T extends object>(

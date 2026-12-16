@@ -1,13 +1,26 @@
 import type { Surface } from './interaction.js';
 import { countRows } from './layout.js';
 
+export function rowStep(
+  height: number,
+  rows: number,
+  gap: number,
+  scale: number,
+  style?: CSSStyleDeclaration,
+) {
+  const actual = Number.parseFloat(style?.rowGap ?? '');
+  return (height + (Number.isFinite(actual) ? actual : gap) * scale) / rows;
+}
+
 export function measures<T extends object>(element: Element, grid: Surface<T>) {
   const rect = element.getBoundingClientRect();
   const rows = grid.rows ?? countRows(grid.items);
   const [x, y] = grid.gap;
-  const css = x || y ? getComputedStyle(element) : undefined;
+  const css =
+    x || y
+      ? element.ownerDocument.defaultView?.getComputedStyle(element)
+      : undefined;
   const horizontal = Number.parseFloat(css?.columnGap ?? '');
-  const vertical = Number.parseFloat(css?.rowGap ?? '');
   // getBoundingClientRect is scaled, but computed gaps are CSS pixels.
   const scale = grid.board.transformScale;
   return {
@@ -15,8 +28,7 @@ export function measures<T extends object>(element: Element, grid: Surface<T>) {
     unitX:
       (rect.width + (Number.isFinite(horizontal) ? horizontal : x) * scale) /
       grid.cols,
-    unitY:
-      (rect.height + (Number.isFinite(vertical) ? vertical : y) * scale) / rows,
+    unitY: rowStep(rect.height, rows, y, scale, css),
   };
 }
 

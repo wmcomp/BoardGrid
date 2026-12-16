@@ -194,6 +194,25 @@ test('restoring the example also resets compact-only changes', () => {
   expect(compactX()).toBe(1);
 });
 
+test('resetting an equivalent save with padded names preserves redo and the saved text', () => {
+  const key = `${storageKey}.groups`;
+  window.history.replaceState(null, '', '/?example=groups');
+  const saved = JSON.stringify(groupedExample, (field, value) =>
+    field === 'title' || field === 'name' ? `  ${value}  ` : value,
+  );
+  localStorage.setItem(key, saved);
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  click('Отменить');
+  const restored = localStorage.getItem(key);
+  click('Настройки дашборда');
+  click('Восстановить пример');
+  expect(screen.getByRole('button', { name: 'Повторить' })).toBeEnabled();
+  expect(localStorage.getItem(key)).toBe(restored);
+  click('Повторить');
+  expect(screen.getByLabelText('Период')).toHaveValue('7');
+});
+
 test('keeps redo and skips storage writes when saving an unchanged name', () => {
   window.history.replaceState(null, '', '/?example=groups');
   render(<DemoRouter />);
@@ -265,9 +284,47 @@ test('falls back to the standard preset for unknown example URLs', () => {
   expect(screen.queryByRole('heading', { name: 'Финансы' })).toBeNull();
 });
 
+test('same-preset navigation updates the feature link without resetting dashboard edits', () => {
+  window.history.replaceState(null, '', '/BoardGrid/?view=sales#start');
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  const link = screen.getByRole('link', { name: /Возможности сетки/ });
+  window.history.replaceState(null, '', '/BoardGrid/?view=sales#orders');
+  fireEvent(window, new HashChangeEvent('hashchange'));
+  expect(link.getAttribute('href')).toContain(
+    '?view=sales&example=features#orders',
+  );
+  window.history.replaceState(null, '', '/BoardGrid/?view=summary#chart');
+  fireEvent(window, new PopStateEvent('popstate'));
+  expect(link.getAttribute('href')).toContain(
+    '?view=summary&example=features#chart',
+  );
+  expect(screen.getByLabelText('Период')).toHaveValue('7');
+  click('Отменить');
+  expect(screen.getByLabelText('Период')).toHaveValue('30');
+});
+
 function selectPreset(key: string) {
   fireEvent.change(screen.getByLabelText('Пресет'), { target: { value: key } });
 }
+
+test('visiting an example keeps the dashboard draft and preview mode', () => {
+  localStorage.setItem(storageKey, '{');
+  render(<DemoRouter />);
+  fireEvent.change(screen.getByLabelText('Период'), { target: { value: '7' } });
+  click('Просмотр');
+  selectPreset('virtual');
+  expect(screen.getByLabelText('Пресет')).toHaveDisplayValue('Виртуализация');
+  expect(screen.getByLabelText('Пресет')).toHaveFocus();
+  expect(screen.queryByRole('alert')).toBeNull();
+  click('К дашборду');
+  expect(screen.getByLabelText('Период')).toHaveValue('7');
+  expect(screen.getByRole('button', { name: 'Редактировать' })).toBeEnabled();
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    'Автосохранение отключено',
+  );
+  expect(localStorage.getItem(storageKey)).toBe('{');
+});
 
 test('edits after a read failure survive preset changes without overwriting the original', () => {
   localStorage.setItem(storageKey, '{');
@@ -361,6 +418,11 @@ test('older saves use the original grid defaults and settings follow the preset'
   expect(auto()).toBeChecked();
   expect(screen.getByLabelText('Изменение размера')).toBeChecked();
   expect(screen.getByLabelText('Вертикальное схлопывание')).not.toBeChecked();
+  expect(screen.getByLabelText('Запретить пересечения')).not.toBeChecked();
+  expect(screen.getByLabelText('Виртуализация')).not.toBeChecked();
+  expect(
+    screen.getByLabelText('Автоматически увеличивать высоту групп'),
+  ).not.toBeChecked();
   fireEvent.click(auto());
   click('Применить');
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
@@ -379,6 +441,48 @@ test('older saves use the original grid defaults and settings follow the preset'
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(true);
   click('Отменить');
   expect(readDashboard().dashboard.grid.autoPlaceOnDrop).toBe(false);
+});
+
+test('legacy grid settings retain their values and default new options to off', () => {
+  const grid = {
+    autoPlaceOnDrop: false,
+    resizable: false,
+    verticalCompact: true,
+  };
+  const raw = JSON.stringify({ ...example, grid });
+  localStorage.setItem(storageKey, raw);
+  const page = render(<DemoRouter />);
+  const restored = {
+    ...grid,
+    autoGrowGroups: false,
+    preventCollision: false,
+    virtualize: false,
+  };
+  expect(readDashboard()).toMatchObject({
+    dashboard: { grid: restored },
+    status: 'restored',
+  });
+  const option = () =>
+    screen.getByLabelText('Автоматически увеличивать высоту групп');
+  click('Настройки сетки');
+  expect(option()).not.toBeChecked();
+  click('Применить');
+  expect(localStorage.getItem(storageKey)).toBe(raw);
+
+  click('Настройки сетки');
+  fireEvent.click(option());
+  click('Применить');
+  expect(readDashboard().dashboard.grid).toEqual({
+    ...restored,
+    autoGrowGroups: true,
+  });
+  click('Отменить');
+  expect(readDashboard().dashboard.grid.autoGrowGroups).toBe(false);
+  click('Повторить');
+  page.unmount();
+  render(<DemoRouter />);
+  click('Настройки сетки');
+  expect(option()).toBeChecked();
 });
 
 test('deleting saves resets history and leaves other presets intact unless selected', () => {
@@ -499,6 +603,52 @@ test('a flat metric reports no change and has no directional arrow', () => {
   }
 });
 
+test('hovering the revenue chart previews a date without changing the slider', () => {
+  render(<DemoRouter />);
+  const slider = screen.getByRole<HTMLInputElement>('slider', {
+    name: 'Выручка по датам',
+  });
+  const rect = rs
+    .spyOn(slider, 'getBoundingClientRect')
+    .mockReturnValue(new DOMRect(0, 0, 290, 120));
+  try {
+    const hover = () =>
+      fireEvent.pointerMove(slider, { clientX: 200, pointerType: 'mouse' });
+    const leave = () => fireEvent.pointerOut(slider, { pointerType: 'mouse' });
+    hover();
+    const preview = document.querySelector('.revenue-tip')?.textContent;
+    expect(preview).toBeTruthy();
+    expect(slider.value).toBe(slider.max);
+    leave();
+    expect(document.querySelector('.revenue-tip')).toBeNull();
+    expect(slider.value).toBe(slider.max);
+
+    act(() => slider.focus());
+    fireEvent.change(slider, { target: { value: '7' } });
+    const selected = slider.getAttribute('aria-valuetext');
+    const tip = document.querySelector('.revenue-tip')?.textContent;
+    expect(tip).not.toBe(preview);
+    hover();
+    expect(document.querySelector('.revenue-tip')?.textContent).toBe(preview);
+    expect(slider.value).toBe('7');
+    expect(slider).toHaveAttribute('aria-valuetext', selected);
+    leave();
+    expect(document.querySelector('.revenue-tip')?.textContent).toBe(tip);
+    expect(slider).toHaveFocus();
+    expect(slider.value).toBe('7');
+    expect(slider).toHaveAttribute('aria-valuetext', selected);
+    hover();
+    fireEvent.pointerDown(slider, { button: 0, pointerType: 'mouse' });
+    fireEvent.change(slider, { target: { value: '20' } });
+    leave();
+    expect(slider.value).toBe('20');
+    act(() => slider.blur());
+    expect(slider.value).toBe(slider.max);
+  } finally {
+    rect.mockRestore();
+  }
+});
+
 test('changes the period, previews a dashboard and restores state after reload', () => {
   const page = render(<DemoRouter />);
   expect(screen.getAllByRole('article')).toHaveLength(8);
@@ -599,6 +749,15 @@ test('keeps unreadable dashboards intact across edits and a cancelled reset', ()
     '',
     '{',
     JSON.stringify({ ...example, grid: { ...example.grid, resizable: 'yes' } }),
+    JSON.stringify({
+      ...example,
+      grid: { ...example.grid, autoGrowGroups: 1 },
+    }),
+    JSON.stringify({ ...example, grid: { ...example.grid, virtualize: null } }),
+    JSON.stringify({
+      ...example,
+      grid: { ...example.grid, preventCollision: 'true' },
+    }),
     JSON.stringify({
       ...example,
       items: [{ ...example.items[0], payload: { kind: 'unknown', name: 'X' } }],

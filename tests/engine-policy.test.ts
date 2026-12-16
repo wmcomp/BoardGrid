@@ -306,6 +306,20 @@ describe('collisions', () => {
         ({ y }) => y,
       ),
     ).toEqual([0, 1, 2]);
+    const group = createLayout([{ children: target, h: 2, i: 'g' }]);
+    const intoGroup = planTransfer(
+      source,
+      group,
+      'new',
+      { autoPlace: true, compactor: (cards) => cards, to: ['g'] },
+      {},
+      true,
+    );
+    expect(intoGroup?.result[0].children?.[2]).toMatchObject({
+      i: 'new',
+      isBounded: true,
+      y: 2,
+    });
     expect(
       insert({ autoPlace: true, cols: 2 })?.map(({ x, y }) => [x, y]),
     ).toEqual([
@@ -342,6 +356,9 @@ test('custom packing of a resized group sees the new child bounds and cannot ext
   expect(items[0].children?.[0].x).toBe(1);
   const tooLow: Compactor = (cards) => cards.map((card) => ({ ...card, y: 2 }));
   expect(updateLayout(items, 'g', 1, 0, { compactor: tooLow })).toBe(items);
+  expect(
+    updateLayout(items, 'g', 1, 0, { compactor: tooLow, rows: 3 })[0].y,
+  ).toBe(2);
 });
 
 test('receiving groups honor ratio and collision prevention during automatic growth', () => {

@@ -1,10 +1,11 @@
-import { afterEach, expect, test } from '@rstest/core';
+import { afterEach, expect, rs, test } from '@rstest/core';
 import { createLayout, transferItem } from '../src/components/BoardGrid';
 import {
   addWidget,
   availableForGroup,
   type Card,
   compactLayout,
+  createDropCheck,
   createGroup,
   example,
   group,
@@ -16,6 +17,7 @@ import {
   ungroup,
   type Widget,
   widget,
+  widgetDestinations,
   writeDashboard,
 } from '../src/demo/model/dashboard';
 
@@ -161,6 +163,57 @@ test('a compact group transfer and return to the dashboard preserve membership a
   expect(compactLayout(ungrouped)[2]).toMatchObject({ x: 1, y: 11 });
 });
 
+test('a desktop transfer preserves a compact group offset unless growth reaches another card', () => {
+  const section = {
+    ...group('section', 'Отчёты'),
+    compact: { h: 3, w: 2, x: 0, y: 8 },
+  };
+  for (const y of [11, 12]) {
+    const items = createLayout<Widget>([
+      section,
+      widget('dynamic', 'chart'),
+      {
+        ...widget('orders', 'orders'),
+        payload: {
+          compact: { h: 2, w: 1, x: 0, y },
+          kind: 'orders',
+          name: 'Заказы',
+        },
+      },
+    ]);
+    const moved = transferItem(items, 'chart', {
+      autoPlace: true,
+      to: ['section'],
+    });
+    const saved = reload(saveDesktop(items, moved));
+    expect(compactLayout(saved)).toMatchObject([
+      { children: [{ i: 'chart' }], h: 4, x: 0, y: y === 11 ? 0 : 8 },
+      { i: 'orders', x: 0, y },
+    ]);
+  }
+});
+
+test('a growing group at the desktop edge gets a new position only if it no longer fits', () => {
+  for (const x of [7, 8]) {
+    const items = createLayout<Widget>([
+      { ...group('section', 'Отчёты'), w: 4, x, y: 8 },
+      widget('dynamic', 'chart'),
+    ]);
+    const moved = transferItem(compactLayout(items), 'chart', {
+      autoPlace: true,
+      cols: 2,
+      to: ['section'],
+    });
+    expect(reload(saveCompact(items, moved))).toMatchObject([
+      {
+        children: [{ i: 'chart' }],
+        w: 5,
+        ...(x === 7 ? { x: 7, y: 8 } : { x: 0, y: 0 }),
+      },
+    ]);
+  }
+});
+
 test('a compact transfer expands a desktop group to fit a wide chart without overlapping its neighbor', () => {
   const items = createLayout<Widget>([
     { ...group('left', 'А'), h: 3, w: 4 },
@@ -249,6 +302,33 @@ test('rejects an overflowing saved compact group and still sizes legacy groups',
   });
 });
 
+test('the menu checks only pinned destinations against the other layout', () => {
+  const chart = (i: string) =>
+    createLayout<Widget>([{ ...widget('dynamic', i), w: 6 }], { cols: 6 });
+  const moving = chart('moving');
+  const items = createLayout<Widget>([
+    { ...group('source', 'Источник'), children: moving, static: true },
+    ...Array.from({ length: 20 }, (_, i) => group(String(i), 'Группа')),
+    {
+      ...group('full', 'Занята на телефоне'),
+      children: chart('existing'),
+      h: 8,
+      static: true,
+    },
+    { ...group('free', 'Свободная'), static: true },
+  ]);
+  const canDrop = rs.fn(createDropCheck(items, false));
+  const choices = widgetDestinations(items, moving[0], 12, canDrop, false);
+  expect(canDrop).toHaveBeenCalledTimes(2);
+  expect(choices.filter(({ disabled }) => disabled)).toMatchObject([
+    { target: { i: 'full' } },
+  ]);
+  for (const { disabled, next } of choices) {
+    expect(next).not.toBe(items);
+    expect(disabled).toBe(saveDesktop(items, next) === items);
+  }
+});
+
 test('a transfer cannot expand a pinned group on the inactive screen size', () => {
   const items = createLayout<Widget>([
     { ...group('left', 'А'), h: 3, static: true, w: 4 },
@@ -306,6 +386,25 @@ test('moving a whole group changes only its geometry on the active width', () =>
     children: [{ i: 'metric', y: 0 }],
     y: 12,
   });
+});
+
+test('restoration rejects invalid pin flags instead of silently unlocking groups or children', () => {
+  const [group, ...others] = groupedExample.items;
+  for (const entry of [
+    { ...group, static: 'true' },
+    {
+      ...group,
+      children: group.children?.map((item) => ({ ...item, static: 1 })),
+    },
+  ]) {
+    const saved = JSON.stringify({
+      ...groupedExample,
+      items: [entry, ...others],
+    });
+    localStorage.setItem(storageKey, saved);
+    expect(readDashboard().status).toBe('error');
+    expect(localStorage.getItem(storageKey)).toBe(saved);
+  }
 });
 
 test('restores legacy dashboards and rejects duplicate IDs, nested groups and invalid children', () => {

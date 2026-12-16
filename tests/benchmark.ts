@@ -5,13 +5,31 @@ import { createRsbuild } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
 import { type Browser, chromium } from 'playwright-core';
 
-type Sample = Record<'layoutMs' | 'mountMs' | 'moveMs' | 'cascadeMs', number>;
+type Sample = {
+  domCards: number;
+  layoutMs: number;
+  mountMs: number;
+  moveMs: number;
+  resizeStartMs: number;
+  resizeCascadeMs: number;
+  resizeCancelMs: number;
+};
 
 declare global {
   interface Window {
-    benchmarkBoard: (count: number) => Sample;
+    benchmarkBoard: (count: number, virtualize: boolean) => Sample;
+    benchmarkNavigation: (count: number) => Promise<{
+      cards: number;
+      frameP95Ms: number;
+      tabMs: number;
+      tabRenders: number;
+    }>;
   }
 }
+
+const rate = Number(process.env.CPU_THROTTLE ?? 1);
+if (!Number.isFinite(rate) || rate < 1)
+  throw new RangeError('CPU_THROTTLE must be a finite number >= 1');
 
 const fixture = mkdtempSync(join(tmpdir(), 'board-grid-benchmark-'));
 let browser: Browser | undefined;
@@ -30,41 +48,70 @@ try {
       ? { executablePath: process.env.CHROME_PATH }
       : { channel: 'chrome' },
   );
-  const page = await browser.newPage({
-    viewport: { height: 900, width: 1280 },
-  });
-  await page.route('http://boardgrid.test/**', (route) => {
-    const { pathname } = new URL(route.request().url());
-    return route.fulfill({ path: join(fixture, pathname) });
-  });
-  await page.goto('http://boardgrid.test/index.html');
   const report = [];
-  for (const cards of [50, 200, 500, 1000]) {
-    const samples: Sample[] = [];
-    for (let i = -2; i < 7; i++) {
-      const result = await page.evaluate(
-        (n) => window.benchmarkBoard(n),
-        cards,
-      );
-      if (i >= 0) samples.push(result);
-    }
-    const median = (key: keyof Sample) => {
-      const values = samples.map((sample) => sample[key]).sort((a, b) => a - b);
-      return Number(values[Math.floor(values.length / 2)].toFixed(3));
-    };
-    report.push({
-      cards,
-      layoutMs: median('layoutMs'),
-      mountMs: median('mountMs'),
-      moveMs: median('moveMs'),
-      resizeCascadeMs: median('cascadeMs'),
+  const navigation = [];
+  // Give each mode its own page and warm-ups.
+  for (const virtualize of [false, true]) {
+    const page = await browser.newPage({
+      viewport: { height: 900, width: 1280 },
     });
+    if (rate > 1) {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Emulation.setCPUThrottlingRate', { rate });
+    }
+    await page.route('http://boardgrid.test/**', (route) => {
+      const { pathname } = new URL(route.request().url());
+      return route.fulfill({ path: join(fixture, pathname) });
+    });
+    await page.goto('http://boardgrid.test/index.html');
+    for (const cards of [50, 200, 500, 1000]) {
+      const samples: Sample[] = [];
+      for (let i = -2; i < 7; i++) {
+        const result = await page.evaluate(
+          ({ cards, virtualize }) => window.benchmarkBoard(cards, virtualize),
+          { cards, virtualize },
+        );
+        if (i >= 0) samples.push(result);
+      }
+      const median = (key: keyof Sample) => {
+        const values = samples
+          .map((sample) => sample[key])
+          .sort((a, b) => a - b);
+        return Number(values[Math.floor(values.length / 2)].toFixed(3));
+      };
+      report.push({
+        board: virtualize ? 'virtual' : 'full',
+        cards,
+        domCards: median('domCards'),
+        layoutMs: median('layoutMs'),
+        mountMs: median('mountMs'),
+        moveMs: median('moveMs'),
+        resizeCancelMs: median('resizeCancelMs'),
+        resizeCascadeMs: median('resizeCascadeMs'),
+        resizeStartMs: median('resizeStartMs'),
+      });
+    }
+    if (virtualize) {
+      for (const count of [1000, 10000]) {
+        navigation.push(
+          await page.evaluate(
+            (size) => window.benchmarkNavigation(size),
+            count,
+          ),
+        );
+      }
+    }
+    await page.close();
   }
   console.log(
-    `Chrome ${browser.version()} (${process.platform} ${process.arch})`,
+    `Chrome ${browser.version()} (${process.platform} ${process.arch}), CPU throttle ${rate}x`,
   );
   console.log('Median ms over 7 runs after 2 warm-ups. Mount includes layout.');
   console.table(report);
+  console.log(
+    'Static virtual charts. One Tab keydown and 30 scroll frame intervals after 2 warm-ups.',
+  );
+  console.table(navigation);
 } finally {
   await browser?.close();
   rmSync(fixture, { force: true, recursive: true });

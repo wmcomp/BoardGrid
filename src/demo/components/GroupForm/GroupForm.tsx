@@ -1,4 +1,8 @@
-import { availableForGroup, type Card } from '../../model/dashboard';
+import {
+  availableForGroup,
+  type Card,
+  positionHints,
+} from '../../model/dashboard';
 import { Icon } from '../Icon';
 import { NameField } from '../NameField';
 
@@ -10,6 +14,7 @@ export function GroupForm({
   onCreate: (title: string, selected: ReadonlySet<string>) => void;
 }) {
   const available = availableForGroup(items);
+  const hint = positionHints(available);
   const names = new Set(items.map((item) => item.title));
   let index = 1;
   while (names.has(`Группа ${index}`)) index++;
@@ -33,6 +38,7 @@ export function GroupForm({
               <label key={item.i}>
                 <input name="cards" type="checkbox" value={item.i} />
                 {item.payload?.name}
+                {hint(item)}
               </label>
             ))}
           </div>

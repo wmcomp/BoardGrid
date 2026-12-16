@@ -10,8 +10,9 @@ export function DashboardDialogs() {
   const {
     add,
     addGroup,
-    current: { items },
+    current: { items, grid },
     dialog,
+    layouts,
     closeDialog,
   } = useDashboard();
 
@@ -24,6 +25,9 @@ export function DashboardDialogs() {
       (button) => button.dataset.cardAction === dialog.cardId,
     );
     if (moved) return moved;
+    // The virtual window does not contain every action. useCardFocus
+    // restores the original Tab position once the new row has mounted.
+    if (grid.virtualize && actions[0]?.dataset.cardAction !== '') return;
 
     // Deletion or ungrouping leaves the next control in the old Tab position.
     const cards = items.flatMap((item) => [item, ...(item.children ?? [])]);
@@ -47,7 +51,7 @@ export function DashboardDialogs() {
     case 'group':
       return (
         <Dialog close={closeDialog} title="Новая группа">
-          <GroupForm items={items} onCreate={addGroup} />
+          <GroupForm items={layouts} onCreate={addGroup} />
         </Dialog>
       );
     case 'grid':

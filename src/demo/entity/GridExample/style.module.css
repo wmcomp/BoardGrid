@@ -27,39 +27,54 @@
 }
 
 .controls {
+  --control-height: 38px;
   gap: 14px 24px;
+  align-items: flex-end;
   font-size: 13px;
   font-weight: 550;
   color: #46536d;
 }
 
 .controls > label:not(.toggle) {
-  flex: 1 1 190px;
+  display: grid;
+  flex: 1 1 210px;
+  row-gap: 6px;
 }
 
 .controls select {
-  display: block;
+  grid-area: 2 / 1;
   width: 100%;
-  height: 38px;
-  padding: 0 10px;
-  margin-top: 6px;
+  height: var(--control-height);
+  padding: 0 36px 0 12px;
   font-size: 14px;
   font-weight: 450;
   color: #172038;
+  appearance: none;
   background: white;
   border: 1px solid #d6ddeb;
   border-radius: 8px;
 }
 
-.controls select:disabled {
+.controls select + svg {
+  grid-area: 2 / 1;
+  place-self: center end;
+  margin-right: 12px;
+  pointer-events: none;
+}
+
+.controls select:disabled,
+.controls select:disabled + svg {
   color: var(--muted);
+}
+
+.controls select:disabled {
   cursor: default;
   background: #f5f7fb;
 }
 
 .toggle {
   gap: 8px;
-  min-height: 36px;
+  min-height: var(--control-height);
   cursor: pointer;
 }
 
@@ -68,6 +83,37 @@
   height: 18px;
   margin: 0;
   accent-color: var(--blue);
+}
+
+.advanced {
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.advanced summary {
+  width: fit-content;
+  padding-block: 6px;
+  font-weight: 600;
+  color: var(--blue);
+  cursor: pointer;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 12px 28px;
+  margin-top: 8px;
+}
+
+.advanced .options > label {
+  padding: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  border: 0;
+}
+
+.advanced .options strong {
+  font-size: 14px;
 }
 
 .info,

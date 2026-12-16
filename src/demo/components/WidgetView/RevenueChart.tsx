@@ -2,12 +2,13 @@ import { useId, useState } from 'react';
 import type { Period } from '../../model/dashboard';
 import { salesByPeriod } from '../../model/sales';
 import { dailyLimit, dateTicks, revenueTicks } from './constant';
-import { amount } from './format';
-import { curve, dateLabel, distribute } from './revenue';
+import { curve, dateLabel, distribute, revenuePoint } from './revenue';
 
 export function RevenueChart({ days }: { days: Period }) {
   const gradient = useId();
-  const [active, setActive] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const active = hovered ?? selected;
   const { growth, revenue, current, previous } = salesByPeriod[days];
   const amounts = distribute(current, revenue);
   const baseline = distribute(
@@ -18,15 +19,14 @@ export function RevenueChart({ days }: { days: Period }) {
   const limit = dailyLimit * interval;
   const line = curve(amounts, limit);
   const last = amounts.length - 1;
+  const selectedIndex = Math.min(selected ?? last, last);
   const index = Math.min(active ?? last, last);
   const position = `${(index / last) * 100}%`;
-  const offset = (last - index) * interval;
-  const date =
-    interval === 1
-      ? dateLabel(offset)
-      : `${dateLabel(offset + interval - 1)} – ${dateLabel(offset)}`;
-  const value = amount(amounts[index]);
-  const comparison = amount(baseline[index]);
+  const selection = revenuePoint(selectedIndex, interval, amounts, baseline);
+  const preview =
+    index === selectedIndex
+      ? selection
+      : revenuePoint(index, interval, amounts, baseline);
 
   return (
     <div className="revenue-chart">
@@ -83,30 +83,38 @@ export function RevenueChart({ days }: { days: Period }) {
         </svg>
         <input
           aria-label="Выручка по датам"
-          aria-valuetext={`${date}, ${value}, предыдущий период ${comparison}`}
+          aria-valuetext={`${selection.date}, ${selection.value}, предыдущий период ${selection.comparison}`}
           max={last}
           min={0}
-          onBlur={() => setActive(null)}
-          onChange={(event) => setActive(event.currentTarget.valueAsNumber)}
-          onFocus={() => setActive(index)}
+          onBlur={() => {
+            setHovered(null);
+            setSelected(null);
+          }}
+          onChange={(event) => {
+            setHovered(null);
+            setSelected(event.currentTarget.valueAsNumber);
+          }}
+          onFocus={() => {
+            setHovered(null);
+            setSelected(selectedIndex);
+          }}
+          onKeyDown={() => setHovered(null)}
           onPointerDown={(event) => {
+            setHovered(null);
             // Touch sliders may change without taking focus. Blur dismisses the tip.
             if (event.pointerType === 'touch')
               event.currentTarget.focus({ preventScroll: true });
           }}
-          onPointerLeave={(event) => {
-            // Touch emits pointerleave as soon as the finger lifts.
-            if (event.pointerType !== 'touch') setActive(null);
-          }}
+          onPointerLeave={() => setHovered(null)}
           onPointerMove={(event) => {
-            if (event.pointerType === 'touch') return;
+            if (event.pointerType === 'touch' || event.buttons) return;
             const rect = event.currentTarget.getBoundingClientRect();
             if (!rect.width) return;
             const ratio = (event.clientX - rect.left) / rect.width;
-            setActive(Math.round(Math.max(0, Math.min(1, ratio)) * last));
+            setHovered(Math.round(Math.max(0, Math.min(1, ratio)) * last));
           }}
           type="range"
-          value={index}
+          value={selectedIndex}
         />
         {active !== null && (
           <>
@@ -116,9 +124,9 @@ export function RevenueChart({ days }: { days: Period }) {
               className="revenue-tip"
               style={{ left: `clamp(73px, ${position}, 100% - 73px)` }}
             >
-              {date}
-              <strong>{value}</strong>
-              <span>Ранее {comparison}</span>
+              {preview.date}
+              <strong>{preview.value}</strong>
+              <span>Ранее {preview.comparison}</span>
             </div>
           </>
         )}

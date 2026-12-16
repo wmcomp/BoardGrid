@@ -3,12 +3,14 @@ import { type CSSProperties, useCallback, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { CardFrame } from './CardFrame.js';
 import { BoardStyleless, GridCardContext, GridControls } from './context.js';
+import { GridItem } from './GridItem.js';
 import { type Surface, useInteraction } from './interaction.js';
 import { countRows } from './layout.js';
 import type { FrameProps, Presentation } from './props.js';
 import css from './style.module.css';
 import type { LayoutItem } from './types.js';
 import { useKeyboardAnnouncements } from './useKeyboardAnnouncements.js';
+import { useVirtualRows } from './useVirtualRows.js';
 
 export function GridSurface<T extends object>({
   children,
@@ -22,20 +24,68 @@ export function GridSurface<T extends object>({
   renderItem,
   rowHeight,
   styleless = false,
+  virtualize,
   ...grid
 }: Surface<T> & Presentation<T>) {
   const { announcement, announce } = useKeyboardAnnouncements(
     getItemLabel,
     getKeyboardAnnouncement,
   );
-  const { controls, display, minHeight, ref, reservedRows, placeholder } =
-    useInteraction({ ...grid, rowHeight }, customHandle, announce);
+  const {
+    activeControls,
+    controls,
+    display,
+    minHeight,
+    ref,
+    reservedRows,
+    placeholder,
+  } = useInteraction({ ...grid, rowHeight }, customHandle, announce);
   const { cols, rows, gap, path, board } = grid;
   const inherited = useContext(BoardStyleless);
   // Groups follow their card. A BoardGrid mounted inside a widget starts fresh.
   const unstyled = path.length ? inherited : styleless;
   const [columnGap, rowGap] = gap;
   const count = rows ?? reservedRows ?? countRows(display);
+  const isItemFocusable =
+    typeof virtualize === 'object' ? virtualize.isItemFocusable : undefined;
+  const customWidgets = !!children || !!renderItem;
+  const canTab = useCallback(
+    (item: LayoutItem<T>) => {
+      // A static parent does not disable its children's editing controls.
+      if (controls && item.children) return true;
+      if (
+        controls &&
+        !item.static &&
+        ((!controls.customHandle && item.isDraggable !== false) ||
+          (controls.showResizeHandles &&
+            item.isResizable !== false &&
+            item.resizeHandles?.length !== 0))
+      )
+        return true;
+      if (isItemFocusable) return isItemFocusable(item);
+      // Plain data with only text cannot contribute a Tab stop. Treat
+      // arbitrary React nodes and groups as unknown until mounted.
+      const content = (item.payload as { children?: unknown })?.children;
+      return (
+        customWidgets ||
+        !!item.component ||
+        !!item.children ||
+        (item.title != null && typeof item.title === 'object') ||
+        (content != null && typeof content === 'object')
+      );
+    },
+    [controls, customWidgets, isItemFocusable],
+  );
+  // Virtualize groups as a unit. Only the root can toggle windowing.
+  const { edges, visible } = useVirtualRows(path.length ? null : ref, {
+    activeId: activeControls?.active.id ?? board.growth?.path[path.length],
+    canTab,
+    gap: rowGap,
+    items: display,
+    rows: count,
+    scale: board.transformScale,
+    virtualize,
+  });
   const ChildGrid = GridSurface<T>;
 
   const renderCard = useCallback(
@@ -104,19 +154,74 @@ export function GridSurface<T extends object>({
     ],
   );
 
-  // Preview operations retain each unaffected item by reference. Reuse its
-  // React element, including the application's potentially expensive widget.
-  const frames = useMemo(
-    () => (children ? null : grid.items.map((item) => renderCard(item))),
-    [children, grid.items, renderCard],
-  );
-  const byId = children ? new Map(display.map((item) => [item.i, item])) : null;
+  // Full grids reuse the inactive elements during previews. Virtual grids
+  // create elements only for the current window and keep the original keys.
+  const windowed = !!visible;
+  const frames = useMemo(() => {
+    if (children || windowed) return null;
+    return grid.items.map((item) => (
+      <GridItem
+        controls={controls}
+        item={item}
+        key={`card-${item.i}`}
+        renderCard={renderCard}
+      />
+    ));
+  }, [children, controls, grid.items, renderCard, windowed]);
+  const byId = children
+    ? new Map(display.map((item, index) => [item.i, index]))
+    : null;
   function renderChild<U extends object>(
     layout: LayoutItem<U>,
     props: FrameProps,
   ) {
-    const item = byId?.get(layout.i);
-    return item ? renderCard(item, props, layout) : null;
+    const index = byId?.get(layout.i);
+    if (index === undefined) return null;
+    const item = display[index];
+    // A matched, hidden card must not fall back to a standalone BoardCard.
+    if (visible && !visible(item))
+      return <template data-board-end={index + 1} data-board-start={index} />;
+    return (
+      <GridControls.Provider value={controlsFor(item)}>
+        {renderCard(item, props, layout)}
+      </GridControls.Provider>
+    );
+  }
+  function controlsFor(item: LayoutItem<T>) {
+    return activeControls?.active.id === item.i ? activeControls : controls;
+  }
+
+  function renderItems() {
+    const nodes = [];
+    for (let i = 0; i < display.length; i++) {
+      const item = display[i];
+      if (visible && !visible(item)) {
+        const start = i;
+        while (i + 1 < display.length && !visible(display[i + 1])) i++;
+        nodes.push(
+          <template
+            data-board-end={i + 1}
+            data-board-start={start}
+            key={`gap-${start}`}
+          />,
+        );
+        continue;
+      }
+      const value = controlsFor(item);
+      nodes.push(
+        frames && item === grid.items[i] && value === controls ? (
+          frames[i]
+        ) : (
+          <GridItem
+            controls={value}
+            item={item}
+            key={`card-${item.i}`}
+            renderCard={renderCard}
+          />
+        ),
+      );
+    }
+    return nodes;
   }
 
   return (
@@ -168,14 +273,19 @@ export function GridSurface<T extends object>({
             )}
           <BoardStyleless.Provider value={unstyled}>
             <GridCardContext.Provider value={byId ? renderChild : null}>
-              {children ||
-                display.map((item, index) =>
-                  frames && item === grid.items[index]
-                    ? frames[index]
-                    : renderCard(item),
-                )}
+              {children || renderItems()}
             </GridCardContext.Provider>
           </BoardStyleless.Provider>
+          {edges &&
+            Object.entries(edges).map(([key, row]) => (
+              <span
+                aria-hidden="true"
+                className={css.virtualEdge}
+                data-board-edge=""
+                key={key}
+                style={{ top: `calc(var(--step-y) * ${row})` }}
+              />
+            ))}
         </div>
         {controls && (
           <output

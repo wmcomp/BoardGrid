@@ -191,6 +191,84 @@ describe('createLayout', () => {
 });
 
 describe('updateLayout', () => {
+  for (const fixed of [false, true]) {
+    test(`exchanges a complete row with a wider card on a ${fixed ? 'fixed' : 'growing'} grid`, () => {
+      const grid = { cols: 6, rows: fixed ? 6 : undefined };
+      const items = createLayout(
+        [
+          { h: 2, i: 'a', w: 3, x: 0, y: 0 },
+          { h: 2, i: 'b', w: 3, x: 3, y: 0 },
+          { h: 4, i: 'chart', w: 6, x: 0, y: 2 },
+        ],
+        grid,
+      );
+      for (const id of ['a', 'b']) {
+        const next = updateLayout(items, id, 0, 1, grid);
+        expect(next.map(({ y }) => y)).toEqual([4, 4, 0]);
+        expect(updateLayout(next, id, 0, -1, grid)).toEqual(items);
+        expect(updateLayout(next, 'chart', 0, 1, grid)).toEqual(items);
+        expect(updateLayout(items, id, 0, 4, grid)).toEqual(next);
+      }
+      expect(
+        updateLayout(items, 'a', 0, 1, { ...grid, preventCollision: true }),
+      ).toBe(items);
+    });
+
+    test(`exchanges a column with a taller card on a ${fixed ? 'fixed' : 'growing'} grid`, () => {
+      const grid = { cols: 7, rows: fixed ? 4 : undefined };
+      const items = createLayout(
+        [
+          { h: 2, i: 'a', w: 3, x: 0, y: 0 },
+          { h: 2, i: 'b', w: 3, x: 0, y: 2 },
+          { h: 4, i: 'chart', w: 4, x: 3, y: 0 },
+        ],
+        grid,
+      );
+      const moved = updateLayout(items, 'a', 1, 0, grid);
+      expect(moved.map(({ x }) => x)).toEqual([4, 4, 0]);
+      expect(updateLayout(items, 'b', 1, 0, grid)).toEqual(moved);
+      expect(updateLayout(items, 'chart', -1, 0, grid)).toEqual(moved);
+      expect(updateLayout(moved, 'b', -1, 0, grid)).toEqual(items);
+      expect(updateLayout(moved, 'chart', 1, 0, grid)).toEqual(items);
+    });
+
+    test(`exchanges matching diagonal slots on a ${fixed ? 'fixed' : 'growing'} grid`, () => {
+      const grid = { cols: 2, rows: fixed ? 2 : undefined };
+      const items = createLayout(
+        ['a', 'b', 'c', 'd'].map((i) => ({ i })),
+        grid,
+      );
+      const next = updateLayout(items, 'a', 1, 1, grid);
+      expect(next).toEqual([
+        { ...items[0], x: 1, y: 1 },
+        items[1],
+        items[2],
+        { ...items[3], x: 0, y: 0 },
+      ]);
+      expect(updateLayout(next, 'a', -1, -1, grid)).toEqual(items);
+    });
+  }
+
+  test('keeps unrelated neighbors in place and skips blocked or misaligned rows', () => {
+    const grid = { cols: 3, rows: 2 };
+    const items = createLayout(
+      [
+        { i: 'a', x: 0, y: 0 },
+        { i: 'b', x: 1, y: 0 },
+        { i: 'chart', w: 2, x: 0, y: 1 },
+        { h: 2, i: 'side', x: 2, y: 0 },
+      ],
+      grid,
+    );
+    const next = updateLayout(items, 'a', 0, 1, grid);
+    expect(next.map(({ y }) => y)).toEqual([1, 1, 0, 0]);
+    expect(next[3]).toBe(items[3]);
+    for (const patch of [{ isDraggable: false }, { w: 2 }]) {
+      const blocked = [items[0], { ...items[1], ...patch }, items[2]];
+      expect(updateLayout(blocked, 'a', 0, 1, grid)).toBe(blocked);
+    }
+  });
+
   test('swaps a widget with a group on either axis with fixed or automatic height', () => {
     const cards = [{ i: 'a' }, { children: [], i: 'g' }];
     for (const fixed of [false, true]) {

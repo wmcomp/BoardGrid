@@ -1,7 +1,7 @@
 import { useState } from 'react';
+import { GridOption, gridOptions } from '../../components/GridOption';
 import { Icon } from '../../components/Icon';
 import { sameDashboard } from '../../model/dashboard';
-import { gridOptions } from './constant';
 import { useDashboard } from './context';
 import { DeleteSavesDialog } from './DeleteSavesDialog';
 
@@ -21,23 +21,17 @@ export function GridSettings() {
           else commit(next);
         }}
       >
-        {gridOptions.map(({ key, label, description }) => (
-          <label className="grid-option" key={key}>
-            <span>
-              <strong>{label}</strong>
-              <span id={key}>{description}</span>
-            </span>
-            <input
-              aria-describedby={key}
-              aria-label={label}
+        <div className="grid-options">
+          {gridOptions.map(({ key, label, description }) => (
+            <GridOption
               checked={grid[key]}
-              onChange={(event) =>
-                setGrid({ ...grid, [key]: event.currentTarget.checked })
-              }
-              type="checkbox"
+              description={description}
+              key={key}
+              label={label}
+              onChange={(value) => setGrid({ ...grid, [key]: value })}
             />
-          </label>
-        ))}
+          ))}
+        </div>
         <div className="grid-actions">
           <button
             aria-haspopup="dialog"
