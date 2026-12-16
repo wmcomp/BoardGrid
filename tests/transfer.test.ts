@@ -398,6 +398,70 @@ test('a smaller proportional fit can still use available growth and obey size co
   ).toBe(items);
 });
 
+test('fits a square into the rows a group can gain before a locked neighbor', () => {
+  const child = { ...metric, h: 1, w: 4 };
+  const receiver = { ...group, children: [child], h: 1 };
+  const pin = { h: 1, i: 'pin', static: true, w: 4, x: 0, y: 3 };
+  const square = { aspectRatio: 1, i: 'square', w: 4, x: 4, y: 0 };
+  const options = { autoPlace: true, cols: 8, to: ['left'] };
+  for (const maxH of [undefined, 3, 4]) {
+    const items = createLayout([{ ...receiver, maxH }, pin, square], options);
+    const moved = transferItem(items, 'square', options);
+    expect(moved).toMatchObject([
+      { children: [child, { h: 2, i: 'square', w: 2, x: 0, y: 1 }], h: 3 },
+      pin,
+    ]);
+    expect(items[0]).toMatchObject(receiver);
+    expect(items[2]).toMatchObject({ ...square, h: 4 });
+  }
+
+  const items = createLayout([receiver, pin, square], options);
+  for (const restriction of [
+    { snapStep: { y: 3 } },
+    { constrainSize: () => null },
+    { constrainPosition: () => null },
+  ]) {
+    expect(transferItem(items, 'square', { ...options, ...restriction })).toBe(
+      items,
+    );
+  }
+  const limited = createLayout(
+    [receiver, pin, { ...square, minW: 3 }],
+    options,
+  );
+  expect(transferItem(limited, 'square', options)).toBe(limited);
+  const overlap = transferItem(items, 'square', {
+    ...options,
+    allowOverlap: true,
+  });
+  expect(overlap[0]).toMatchObject({ children: [child, { h: 4, w: 4 }], h: 5 });
+});
+
+test('partial growth accounts for snapping and the widening group rectangle', () => {
+  const child = { ...metric, h: 1, w: 2 };
+  const receiver = {
+    aspectRatio: 2,
+    children: [child],
+    i: 'g',
+    snapStep: { y: 2 },
+    w: 2,
+    x: 0,
+    y: 0,
+  };
+  const neighbor = { i: 'neighbor', x: 8, y: 1 };
+  const tall = { aspectRatio: 0.5, h: 4, i: 'tall', x: 2, y: 0 };
+  const items = createLayout([receiver, neighbor, tall]);
+  const moved = transferItem(items, 'tall', {
+    autoPlace: true,
+    preventCollision: true,
+    to: ['g'],
+  });
+  expect(moved).toMatchObject([
+    { children: [child, { h: 2, w: 1, x: 0, y: 1 }], h: 3, w: 6 },
+    neighbor,
+  ]);
+});
+
 test('a blocked expansion can fit a tall card into a narrow gap without moving neighbors', () => {
   const receiver = {
     children: [{ ...metric, h: 6, w: 1 }],

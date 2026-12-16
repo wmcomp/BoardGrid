@@ -11,14 +11,30 @@ import {
   type Browser,
   type BrowserContextOptions,
   chromium,
+  firefox,
   type Locator,
   type Page,
+  webkit,
 } from 'playwright-core';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 let browser: Browser;
 export const fixture = mkdtempSync(join(tmpdir(), 'board-grid-browser-'));
+
+function launchBrowser() {
+  const name = process.env.BOARD_GRID_BROWSER ?? 'chrome';
+  if (name === 'firefox') return firefox.launch();
+  if (name === 'webkit') return webkit.launch();
+  if (name !== 'chrome') throw new Error(`Unknown BOARD_GRID_BROWSER: ${name}`);
+  return chromium.launch({
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    ...(process.env.CHROME_PATH
+      ? { executablePath: process.env.CHROME_PATH }
+      : { channel: 'chrome' }),
+  });
+}
+
 before(async () => {
   const app = await createRsbuild({
     rsbuildConfig: {
@@ -28,12 +44,7 @@ before(async () => {
     },
   });
   await app.build();
-  browser = await chromium.launch({
-    ignoreDefaultArgs: ['--hide-scrollbars'],
-    ...(process.env.CHROME_PATH
-      ? { executablePath: process.env.CHROME_PATH }
-      : { channel: 'chrome' }),
-  });
+  browser = await launchBrowser();
 });
 after(async () => {
   rmSync(fixture, { force: true, recursive: true });

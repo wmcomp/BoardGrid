@@ -62,8 +62,17 @@ export function stepKeyboard<T extends object>(
   state: GestureState<T>,
   event: KeyboardEvent,
 ) {
+  if (!state.keyboard) return;
+  // A surrounding editor may stop keydown before it reaches the window.
+  // Consume only the Escape that cancels the active edit.
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    event.stopPropagation();
+    state.active?.cancel();
+    return;
+  }
   const delta = arrows[event.key];
-  if (!delta || !state.keyboard) return;
+  if (!delta) return;
   event.preventDefault();
   event.stopPropagation();
   state.keyboard.step(...delta);

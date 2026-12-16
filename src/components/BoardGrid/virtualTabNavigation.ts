@@ -1,6 +1,8 @@
+import { flushSync } from 'react-dom';
 import { tabFrameBudget } from './constant.js';
 import {
   batchTarget,
+  hasShadowTabStop,
   isGroupRadio,
   type TabGrid,
   tabPlan,
@@ -10,6 +12,13 @@ import {
 // asynchronous focus changes.
 const documents = new WeakMap<Document, ReturnType<typeof navigation>>();
 
+// Moving focus within a shadow tree need not send focusin to the document.
+function deepestFocus(element: Element | null): Element | null {
+  while (element?.shadowRoot?.activeElement)
+    element = element.shadowRoot.activeElement;
+  return element;
+}
+
 function navigation(doc: Document) {
   const view = doc.defaultView ?? window;
   const grids = new Map<Element, TabGrid>();
@@ -18,7 +27,7 @@ function navigation(doc: Document) {
   let frame: number | undefined;
   let exhausted: { origin: Element; backwards: boolean } | undefined;
   const clear = () => {
-    extra?.clear();
+    extra?.setExtra();
     extra = undefined;
   };
   const cancel = () => {
@@ -59,12 +68,13 @@ function navigation(doc: Document) {
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      atBoundary
+      atBoundary ||
+      hasShadowTabStop(origin, backwards)
     )
       return;
 
-    const { search, fallback } = tabPlan(grids, origin, backwards);
-    let job = search.next();
+    let plan = tabPlan(grids, origin, backwards);
+    let job = plan.search.next();
     // Keep the first unchecked radio in case the group has no selection.
     // Probe the other members in ordinary batches, pinning at most one card.
     let firstRadio: { target: HTMLInputElement; id?: string } | undefined;
@@ -75,7 +85,8 @@ function navigation(doc: Document) {
       if (radio) firstRadio ??= { target: radio };
       if (extra !== grid) clear();
       extra = grid;
-      grid.mount(firstRadio?.id ? new Set([...batch, firstRadio.id]) : batch);
+      const ids = firstRadio?.id ? new Set([...batch, firstRadio.id]) : batch;
+      flushSync(() => grid.setExtra(ids));
       const match = batchTarget(grid.element, batch, backwards);
       if (match) {
         const { id, target } = match;
@@ -84,7 +95,7 @@ function navigation(doc: Document) {
         if (target.checked) return target;
         firstRadio ??= { id, target };
       }
-      job = search.next();
+      job = plan.search.next();
       if (job.done) return firstRadio?.target;
     };
 
@@ -98,15 +109,24 @@ function navigation(doc: Document) {
       return;
     }
     event.preventDefault();
+    const startFocus = deepestFocus(focused);
     const resume = () => {
-      if (doc.activeElement !== focused) return cancel();
+      if (deepestFocus(doc.activeElement) !== startFocus) return cancel();
+      // A different layout invalidates both the saved indices and the next
+      // native control. Restore the templates before walking the DOM again.
+      if (!plan.current()) {
+        flushSync(clear);
+        firstRadio = undefined;
+        plan = tabPlan(grids, origin, backwards);
+        job = plan.search.next();
+      }
       const start = view.performance.now();
       do {
         const target = probe();
         if (frame === undefined) return;
         if (target || job.done) {
           frame = undefined;
-          const next = target ?? fallback;
+          const next = target ?? plan.fallback;
           if (next?.isConnected) next.focus();
           // Only native Tab can leave the document. After an empty search
           // let the next key through instead of starting the same search.

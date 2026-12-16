@@ -7,8 +7,8 @@ type Run = { start: number; end: number };
 export type TabGrid = {
   element: HTMLElement;
   batches: (runs: Run[], backwards: boolean) => Generator<Set<string>>;
-  mount: (ids: Set<string>) => void;
-  clear: () => void;
+  trackLayout: () => () => boolean;
+  setExtra: (ids?: Set<string>) => void;
 };
 
 export function isGroupRadio(
@@ -95,6 +95,26 @@ function findTabStop(root: Element | ShadowRoot, backwards: boolean) {
   return result;
 }
 
+// The document sees only the shadow host. Leave Tab to the browser until
+// focus has reached the edge of every open shadow tree inside that host.
+export function hasShadowTabStop(host: Element, backwards: boolean): boolean {
+  const root = host.shadowRoot;
+  if (!root) return false;
+  const active = root.activeElement;
+  if (!active) return !backwards && !!findTabStop(root, false);
+  if (hasShadowTabStop(active, backwards)) return true;
+  const walker = host.ownerDocument.createTreeWalker(
+    root,
+    NodeFilter.SHOW_ELEMENT,
+  );
+  walker.currentNode = active;
+  const next = () => (backwards ? walker.previousNode() : walker.nextNode());
+  for (let node = next(); node; node = next()) {
+    if (tabStop(node, backwards, true)) return true;
+  }
+  return false;
+}
+
 export function batchTarget(
   grid: HTMLElement,
   batch: Set<string>,
@@ -138,6 +158,7 @@ export function tabPlan(
     grid: TabGrid;
     runs: Run[];
     radio?: HTMLInputElement;
+    current: () => boolean;
   }[] = [];
   const next = () => (backwards ? walker.previousNode() : walker.nextNode());
   let fallback: TabStop | undefined;
@@ -171,7 +192,7 @@ export function tabPlan(
       continue;
     let group = groups[groups.length - 1];
     if (group?.grid !== grid || group.radio !== radio) {
-      group = { grid, radio, runs: [] };
+      group = { current: grid.trackLayout(), grid, radio, runs: [] };
       groups.push(group);
     }
     group.runs.push({
@@ -184,7 +205,11 @@ export function tabPlan(
       for (const batch of grid.batches(runs, backwards))
         yield { batch, grid, radio };
   }
-  return { fallback: radio ?? fallback, search: search() };
+  return {
+    current: () => groups.every((group) => group.current()),
+    fallback: radio ?? fallback,
+    search: search(),
+  };
 }
 
 export function* tabBatches<T extends object>(

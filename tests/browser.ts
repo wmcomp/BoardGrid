@@ -1,4 +1,5 @@
 import './browser/cards.ts';
+import './browser/compatibility.ts';
 import './browser/dashboard.ts';
 import './browser/drop.ts';
 import './browser/features.ts';

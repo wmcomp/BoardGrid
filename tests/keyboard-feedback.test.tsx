@@ -1,8 +1,46 @@
 import { expect, rs, test } from '@rstest/core';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { BoardGrid } from '../src/components/BoardGrid';
+import {
+  BoardGrid,
+  type BoardGridProps,
+  useBoardGrid,
+} from '../src/components/BoardGrid';
 
 const tile = { h: 1, i: 'a', w: 1, x: 0, y: 0 };
+
+for (const name of ['Переместить a', 'Изменить размер a справа']) {
+  test(`Escape cancels ${name} before reaching the surrounding editor`, () => {
+    const onChange = rs.fn();
+    const stop = rs.fn();
+    const parent = rs.fn();
+    render(
+      <dialog
+        onKeyDown={(event) => {
+          event.stopPropagation();
+          parent(event.key);
+        }}
+        open
+      >
+        <BoardGrid
+          layouts={[tile]}
+          onChange={onChange}
+          onDragStop={stop}
+          onResizeStop={stop}
+        />
+      </dialog>,
+    );
+    const button = screen.getByRole('button', { name });
+    for (const key of ['Enter', 'ArrowRight', 'Escape'])
+      expect(fireEvent.keyDown(button, { key })).toBe(false);
+    expect(button).toHaveAttribute('aria-pressed', 'false');
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(stop.mock.calls[0][0].cancelled).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(parent).not.toHaveBeenCalled();
+    expect(fireEvent.keyDown(button, { key: 'Escape' })).toBe(true);
+    expect(parent).toHaveBeenCalledWith('Escape');
+  });
+}
 
 test('keyboard moves announce the item and one-based cell, blocked steps and cancellation', () => {
   render(
@@ -83,3 +121,33 @@ test('a preview reuses unaffected widgets and resize buttons between steps', () 
   expect(renderItem.mock.calls.map(([item]) => item.i)).toEqual(['a']);
   expect(renderResizeHandle).toHaveBeenCalledTimes(8);
 });
+
+function HookGrid({ layouts, onChange, renderItem }: BoardGridProps) {
+  const grid = useBoardGrid(
+    onChange ? { layouts, onChange } : { defaultLayouts: layouts },
+  );
+  return <BoardGrid {...grid.gridProps} renderItem={renderItem} />;
+}
+
+for (const controlled of [false, true]) {
+  test(`useBoardGrid only renders the moved widget during a preview (controlled: ${controlled})`, () => {
+    const renderItem = rs.fn(({ i }: { i: string }) => i);
+    const layouts = Array.from({ length: 50 }, (_, y) => ({
+      i: String(y),
+      y,
+    }));
+    render(
+      <HookGrid
+        layouts={layouts}
+        onChange={controlled ? rs.fn() : undefined}
+        renderItem={renderItem}
+      />,
+    );
+    const handle = screen.getByRole('button', { name: 'Переместить 0' });
+    fireEvent.keyDown(handle, { key: 'Enter' });
+    renderItem.mockClear();
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(renderItem.mock.calls.map(([item]) => item.i)).toEqual(['0']);
+    fireEvent.keyDown(handle, { key: 'Escape' });
+  });
+}

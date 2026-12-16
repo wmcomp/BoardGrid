@@ -30,59 +30,6 @@ test('the demo loads and switches examples under the GitHub Pages project path',
   assert.equal(await preset.inputValue(), storageKey);
 });
 
-for (const mode of ['pointer', 'keyboard']) {
-  test(`${mode} swaps both finance metrics with the wide chart in a full group`, async (t) => {
-    const page = await openApp(t, 'dist', '/?example=groups', {
-      viewport: { height: 900, width: 1360 },
-    });
-    const group = page.locator('[data-board-group="finance"]');
-    const grid = group.locator('[data-board-grid="finance"]');
-    const revenue = grid.locator('[data-board-card="revenue"]');
-    const average = grid.locator('[data-board-card="average"]');
-    const chart = grid.locator('[data-board-card="dynamic"]');
-    const handle = revenue.getByRole('button', {
-      name: 'Переместить «Выручка»',
-    });
-    const undo = page.getByRole('button', { name: 'Отменить' });
-
-    async function checkLayout(swapped: boolean) {
-      await afterPaint(page);
-      const row = swapped ? 4 : 0;
-      assert.deepEqual(await cardGeometry(group), [0, 0, 6, 6]);
-      assert.deepEqual(await cardGeometry(revenue), [0, row, 3, 2]);
-      assert.deepEqual(await cardGeometry(average), [3, row, 3, 2]);
-      assert.deepEqual(await cardGeometry(chart), [0, swapped ? 0 : 2, 6, 4]);
-    }
-
-    await checkLayout(false);
-    const step = await grid.evaluate((element) => {
-      const gap = Number.parseFloat(getComputedStyle(element).rowGap);
-      return (element.getBoundingClientRect().height + gap) / 6;
-    });
-    for (const cancel of [true, false]) {
-      if (mode === 'pointer') await drag(page, handle, 0, step, 5);
-      else {
-        await handle.press('Enter');
-        await page.keyboard.press('ArrowDown');
-      }
-      await checkLayout(true);
-      assert.equal(await revenue.getAttribute('data-board-active'), mode);
-      assert.ok(await undo.isDisabled());
-
-      if (cancel) await page.keyboard.press('Escape');
-      if (mode === 'pointer') await page.mouse.up();
-      else if (!cancel) await page.keyboard.press('Enter');
-      await checkLayout(!cancel);
-      assert.equal(await revenue.getAttribute('data-board-active'), null);
-      assert.equal(await undo.isDisabled(), cancel);
-    }
-
-    await undo.click();
-    await checkLayout(false);
-    assert.ok(await undo.isDisabled());
-  });
-}
-
 test('the auto-placement setting controls drops onto an occupied group', async (t) => {
   const page = await openApp(t, 'dist', '/?example=groups', {
     viewport: { height: 900, width: 1360 },

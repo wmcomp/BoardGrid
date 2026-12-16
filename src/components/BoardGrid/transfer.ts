@@ -114,6 +114,34 @@ function groupGrowth<T extends object>(
       );
       return maximum?.h ?? group.h;
     },
+    // A neighbor can block the requested growth while leaving some rows
+    // usable. Probe snapped resizes without running application callbacks.
+    // A proportional group can also grow sideways into a different column.
+    reachableHeight(limit: number) {
+      const probe = {
+        allowOverlap: options.allowOverlap,
+        boundedRows: parent.rows ?? countRows(target),
+        cols: parent.cols,
+        preventCollision: options.preventCollision,
+        rows: parent.rows,
+        snapStep: step,
+      };
+      let height = group.h;
+      while (height < limit) {
+        const end = height + Math.ceil((limit - height) / 2);
+        const { items } = calculateLayout(
+          parent.items,
+          parent.index,
+          0,
+          growthDelta(end - group.h, step),
+          probe,
+          handle,
+        );
+        if (items[parent.index].h >= end) height = end;
+        else limit = end - 1;
+      }
+      return height;
+    },
     resize(end: number, children?: LayoutItem<T>[]) {
       // A move has already resolved sibling collisions. Give the resize
       // solver and any child compactor the proposed positions.
@@ -340,10 +368,21 @@ export function planTransfer<T extends object>(
         root = replace(root, to.slice(0, -1), resized);
         break;
       }
-      if (!autoPlace || !trial.automatic || ceiling === rows) return;
-      // At most two smaller fits: first respect the group's maximum height,
-      // then its current height if a neighbor or parent blocks expansion.
-      ceiling = ceiling === undefined && trial.end > maxH ? maxH : rows;
+      if (
+        !autoPlace ||
+        !trial.automatic ||
+        ceiling === rows ||
+        card.aspectRatio === undefined ||
+        card.isResizable === false
+      )
+        return;
+      // Try the largest reachable height first. If application rules veto
+      // that resize, only a fit inside the original group remains.
+      const available =
+        ceiling === undefined && growth
+          ? growth.reachableHeight(Math.min(maxH, trial.end))
+          : rows;
+      ceiling = available < trial.end ? available : rows;
       const fitted = fitProportionalCard(
         card,
         input,

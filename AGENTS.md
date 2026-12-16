@@ -5,7 +5,7 @@ You are an expert in JavaScript and TypeScript, Rsbuild, and web application dev
 ## Requirements
 
 - Use npm 10+ and Node.js `^22.22.2 || ^24.15.0 || >=26.0.0` for development and tests. The `devEngines.runtime` range in `package.json` accounts for jsdom. The built package declares Node.js 22+ and expects React 19 and React DOM 19 as peers.
-- Run `npm ci` from the repository root. The package test needs `tar`. Browser tests and benchmarks use a local Chrome installation through Playwright. Set `CHROME_PATH` to use another Chrome or Chromium executable.
+- Run `npm ci` from the repository root. The package test installs the archive and peer dependencies in a temporary project. Browser tests and benchmarks use a local Chrome installation through Playwright. Set `CHROME_PATH` to use another Chrome or Chromium executable. For the compatibility suite, install the other engines with `./node_modules/.bin/playwright-core install firefox webkit`.
 - In sandboxed Codex sessions on macOS, request approval to run `npm run test:browser`, `npm run bench` and any direct Playwright launch of local Chrome outside the Codex sandbox on the first attempt. Chrome can abort during macOS application registration inside the sandbox. Keep browser settings unchanged.
 - Both builds target Chrome and Edge 105+, Firefox 121+ and Safari 16+ per `browserslist`. The grid uses container units (`cqw`) and `:has()`. Demo dialogs use `showModal()`.
 
@@ -27,7 +27,7 @@ Build the library and demo separately. Keep demo data, storage, routing, global 
 | `board-grid/core` | `src/components/BoardGrid/core.ts` | `lib/core.js` and `lib/BoardGrid/core.d.ts` |
 | `board-grid/style.css` | Component styles and `src/components/BoardGrid/style.css.d.ts` | `lib/style.css` and `lib/style.css.d.ts` |
 
-Keep the core entry usable without React, the DOM, CSS or other runtime imports. Rsbuild bundles the ESM entries and CSS. TypeScript emits declarations using `tsconfig.lib.json`. The private package is distributed locally with `npm run build:lib` followed by `npm pack`. The archive includes `lib/`, `package.json`, `README.md` and `ROADMAP.md`.
+Keep the core entry usable without React, the DOM, CSS or other runtime imports. Rsbuild bundles the ESM entries and CSS. TypeScript emits declarations using `tsconfig.lib.json`. The MIT package builds via `prepack` on `npm pack`. The archive includes `lib/`, `package.json`, `LICENSE`, `README.md` and `ROADMAP.md`.
 
 ### Demo
 
@@ -62,9 +62,10 @@ The [npm aliases](https://devblogs.microsoft.com/typescript/announcing-typescrip
 | `npm run typecheck` | Check source and test types. |
 | `npm run test` | Run the engine, React, dashboard and architecture tests with Rstest. |
 | `npm run test:watch` | Run Rstest in watch mode. |
-| `npm run test:package` | Build and pack the library, check links and verify README examples. |
+| `npm run test:package` | Build, install and verify the archive, then save the tested file in `release/`. |
 | `npm run test:browser` | Build the demo, library and a temporary React app using the packaged CSS, then run browser tests. |
-| `npm run bench` | Compare full and virtual grids with 50, 200, 500 and 1,000 cards. |
+| `npm run test:compatibility` | Run the shared browser scenarios with `BOARD_GRID_BROWSER=firefox`, `webkit` or `chrome` (default). |
+| `npm run bench` | Compare direct, hook and virtual grids with 50, 200, 500 and 1,000 cards. |
 
 The benchmark reports DOM card counts and median layout, mount, move and resize timings. It also measures Tab handling and scroll frame intervals for 1,000 and 10,000 virtualized static charts with `isItemFocusable`. CPU throttling defaults to off. Use `CPU_THROTTLE=6 npm run bench` for a sixfold slowdown.
 

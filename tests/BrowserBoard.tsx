@@ -37,7 +37,7 @@ function BrowserBoard() {
   if (scenario === 'virtual') {
     const probe = params.get('probe');
     if (probe) {
-      const count = probe === 'scroll' || probe === 'shadow' ? 3 : 200;
+      const count = probe === 'scroll' ? 3 : 200;
       const cards = Array.from({ length: count }, (_, i) => ({
         i: String(i),
         title: 'Report',
@@ -69,14 +69,17 @@ function BrowserBoard() {
                           <div style={{ height: 90 }}>More rows</div>
                         </div>
                       );
-                    if (probe === 'shadow')
+                    if (probe === 'shadow' && (i === '0' || i === '199'))
                       return (
                         <div
                           ref={(node) => {
                             if (!node || node.shadowRoot) return;
-                            const button = document.createElement('button');
-                            button.textContent = i;
-                            node.attachShadow({ mode: 'open' }).append(button);
+                            const root = node.attachShadow({ mode: 'open' });
+                            for (const title of [i, `${i}-more`]) {
+                              const button = document.createElement('button');
+                              button.textContent = title;
+                              root.append(button);
+                            }
                           }}
                         />
                       );
@@ -260,7 +263,7 @@ function BrowserBoard() {
     );
   }
   if (scenario === 'adaptive') {
-    return (
+    const content = (
       <main style={{ width: 640 }}>
         <ResponsiveBoardGrid
           breakpoints={{ narrow: 0, wide: 600 }}
@@ -271,6 +274,7 @@ function BrowserBoard() {
         />
       </main>
     );
+    return params.has('dialog') ? <dialog>{content}</dialog> : content;
   }
   if (scenario === 'catalog') {
     return (

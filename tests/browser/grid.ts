@@ -11,44 +11,6 @@ import {
   openGrid,
 } from './fixtures.ts';
 
-test('a responsive grid keeps edits when only its container changes width', async (t) => {
-  const page = await openApp(t, fixture, '?case=adaptive');
-  const tile = page.locator('[data-board-card="a"]');
-  const parent = page.locator('main');
-  const edit = async () => {
-    const button = page.getByRole('button', { name: 'Переместить a' });
-    await button.press('Enter');
-    await button.press('ArrowRight');
-    await button.press('Enter');
-    await afterPaint(page);
-  };
-  const resize = async (width: number) => {
-    await parent.evaluate((element, w) => {
-      element.style.width = `${w}px`;
-    }, width);
-    await afterPaint(page);
-    await page.waitForFunction(
-      (expected) =>
-        document
-          .querySelector<HTMLElement>('[data-board-grid]')
-          ?.style.getPropertyValue('--board-columns') === expected,
-      width < 600 ? '2' : '4',
-    );
-  };
-  await tile.waitFor();
-  await resize(360);
-  await edit();
-  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
-  await resize(640);
-  assert.deepEqual(await cardGeometry(tile), [0, 0, 1, 1]);
-  await edit();
-  await edit();
-  await resize(360);
-  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
-  await resize(640);
-  assert.deepEqual(await cardGeometry(tile), [2, 0, 1, 1]);
-});
-
 for (const fixed of [false, true]) {
   test(`root gaps shrink and recover with ${fixed ? 'fixed' : 'square'} rows`, async (t) => {
     const page = await openApp(

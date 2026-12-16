@@ -86,10 +86,52 @@ export function GridSurface<T extends object>({
     scale: board.transformScale,
     virtualize,
   });
-  const ChildGrid = GridSurface<T>;
 
+  // A gesture can re-render the owner of useBoardGrid. Only nested grids
+  // need the new board object and its event handlers on every such render.
   const renderCard = useCallback(
     function renderCard<U extends object>(
+      item: LayoutItem<T>,
+      props?: FrameProps,
+      local?: LayoutItem<U>,
+    ) {
+      const content =
+        props?.children === undefined && !item.children
+          ? renderItem?.(item)
+          : props?.children;
+      return (
+        <CardFrame
+          {...props}
+          groupHeader={
+            props?.groupHeader ?? (item.children && renderGroupHeader?.(item))
+          }
+          itemLabel={getItemLabel?.(item)}
+          key={item.i}
+          layout={item}
+          local={local}
+          renderResizeHandle={renderResizeHandle}
+          style={
+            typeof positionStrategy === 'function'
+              ? { ...positionStrategy(item), ...props?.style }
+              : props?.style
+          }
+        >
+          {content}
+        </CardFrame>
+      );
+    },
+    [
+      getItemLabel,
+      positionStrategy,
+      renderGroupHeader,
+      renderItem,
+      renderResizeHandle,
+    ],
+  );
+
+  const ChildGrid = GridSurface<T>;
+  const renderGroup = useCallback(
+    function renderGroup<U extends object>(
       item: LayoutItem<T>,
       props?: FrameProps,
       local?: LayoutItem<U>,
@@ -115,29 +157,8 @@ export function GridSurface<T extends object>({
             rows={item.h}
           />
         );
-      } else if (content === undefined) {
-        content = renderItem?.(item);
       }
-      return (
-        <CardFrame
-          {...props}
-          groupHeader={
-            props?.groupHeader ?? (item.children && renderGroupHeader?.(item))
-          }
-          itemLabel={getItemLabel?.(item)}
-          key={item.i}
-          layout={item}
-          local={local}
-          renderResizeHandle={renderResizeHandle}
-          style={
-            typeof positionStrategy === 'function'
-              ? { ...positionStrategy(item), ...props?.style }
-              : props?.style
-          }
-        >
-          {content}
-        </CardFrame>
-      );
+      return renderCard(item, { ...props, children: content }, local);
     },
     [
       board,
@@ -147,6 +168,7 @@ export function GridSurface<T extends object>({
       getKeyboardAnnouncement,
       path,
       positionStrategy,
+      renderCard,
       renderGroupHeader,
       renderItem,
       renderResizeHandle,
@@ -164,10 +186,10 @@ export function GridSurface<T extends object>({
         controls={controls}
         item={item}
         key={`card-${item.i}`}
-        renderCard={renderCard}
+        renderCard={item.children ? renderGroup : renderCard}
       />
     ));
-  }, [children, controls, grid.items, renderCard, windowed]);
+  }, [children, controls, grid.items, renderCard, renderGroup, windowed]);
   const byId = children
     ? new Map(display.map((item, index) => [item.i, index]))
     : null;
@@ -183,7 +205,9 @@ export function GridSurface<T extends object>({
       return <template data-board-end={index + 1} data-board-start={index} />;
     return (
       <GridControls.Provider value={controlsFor(item)}>
-        {renderCard(item, props, layout)}
+        {item.children
+          ? renderGroup(item, props, layout)
+          : renderCard(item, props, layout)}
       </GridControls.Provider>
     );
   }
@@ -216,7 +240,7 @@ export function GridSurface<T extends object>({
             controls={value}
             item={item}
             key={`card-${item.i}`}
-            renderCard={renderCard}
+            renderCard={item.children ? renderGroup : renderCard}
           />
         ),
       );

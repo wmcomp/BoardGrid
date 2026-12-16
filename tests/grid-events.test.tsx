@@ -6,7 +6,7 @@ import {
   renderHook,
   screen,
 } from '@testing-library/react';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import {
   BoardGrid,
   type BoardInteractionEvent,
@@ -598,6 +598,64 @@ test('controlled useBoardGrid defers to its owner and ignores denied operations'
   });
   expect(result.current.layouts[0].x).toBe(0);
   expect(onChange.mock.calls[0][0][0].x).toBe(1);
+});
+
+function MoveOnMount({
+  move,
+  vertical,
+}: {
+  move: ReturnType<typeof useBoardGrid>['move'];
+  vertical?: boolean;
+}) {
+  useLayoutEffect(() => {
+    if (vertical) move('a', 0, 2);
+    else move('a', 1, 0);
+  }, [move, vertical]);
+  return null;
+}
+
+function LayoutEffectGrid() {
+  const [layouts, onChange] = useState<LayoutItem[]>([tile]);
+  const grid = useBoardGrid({ layouts, onChange });
+  return (
+    <>
+      <button
+        onClick={() => onChange([tile, { ...tile, i: 'b', x: 2 }])}
+        type="button"
+      >
+        Add card
+      </button>
+      {grid.layouts.length === 2 && grid.layouts[0].x === 0 && (
+        <MoveOnMount move={grid.move} />
+      )}
+      <output>{grid.layouts.map(({ i, x }) => `${i}=${x}`).join(',')}</output>
+    </>
+  );
+}
+
+test('a child layout effect edits the latest controlled layout', () => {
+  render(<LayoutEffectGrid />);
+  fireEvent.click(screen.getByRole('button', { name: 'Add card' }));
+  expect(screen.getByRole('status')).toHaveTextContent('a=1,b=2');
+});
+
+function LocalEffectGrid({ cols }: { cols: number }) {
+  const grid = useBoardGrid({ cols, defaultLayouts: [{ i: 'a' }, { i: 'b' }] });
+  return (
+    <>
+      {cols === 1 && grid.layouts[0].y === 0 && (
+        <MoveOnMount move={grid.move} vertical />
+      )}
+      <output>{grid.layouts.map(({ x, y }) => `${x}/${y}`).join(',')}</output>
+    </>
+  );
+}
+
+test('a child layout effect uses the reflowed local grid after a column change', () => {
+  const { rerender } = render(<LocalEffectGrid cols={2} />);
+  expect(screen.getByRole('status')).toHaveTextContent('0/0,1/0');
+  rerender(<LocalEffectGrid cols={1} />);
+  expect(screen.getByRole('status')).toHaveTextContent('0/2,0/0');
 });
 
 test('batched toolbar commands build on the previous edit', () => {

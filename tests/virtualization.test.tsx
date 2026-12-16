@@ -165,6 +165,72 @@ test('a pending Tab search survives an equivalent parent render', () => {
   expect(screen.getByText('Last')).toHaveFocus();
 });
 
+for (const backwards of [false, true]) {
+  const direction = backwards ? 'Shift+Tab' : 'Tab';
+  const event = { composed: true, key: 'Tab', shiftKey: backwards };
+  test(`${direction} stays inside an open shadow tree before crossing a virtual grid`, () => {
+    const runFrames = mockTabFrame(window);
+    const renderItem = rs.fn(({ i }: { i: string }) =>
+      i === '50' ? <button type="button">Target</button> : null,
+    );
+    const host = <div data-testid="host" />;
+    render(
+      <>
+        {!backwards && host}
+        <BoardGrid
+          layouts={cards.slice(1)}
+          renderItem={renderItem}
+          virtualize={{ overscan: 0 }}
+        />
+        {backwards && host}
+      </>,
+    );
+    const root = screen.getByTestId('host').attachShadow({ mode: 'open' });
+    const first = document.createElement('button');
+    const last = document.createElement('button');
+    root.append(first, last);
+    const [inner, edge] = backwards ? [last, first] : [first, last];
+    inner.focus();
+    expect(fireEvent.keyDown(inner, event)).toBe(true);
+    expect(renderItem).not.toHaveBeenCalled();
+    edge.focus();
+    expect(fireEvent.keyDown(edge, event)).toBe(false);
+    inner.focus();
+    runFrames();
+    expect(root.activeElement).toBe(inner);
+    edge.focus();
+    expect(fireEvent.keyDown(edge, event)).toBe(false);
+    runFrames();
+    expect(screen.getByText('Target')).toHaveFocus();
+  });
+
+  test(`${direction} rechecks the next control if a new layout replaces the pending rows`, () => {
+    const runFrames = mockTabFrame(window);
+    const board = (layouts: typeof cards) => (
+      <>
+        <button type="button">Before</button>
+        <BoardGrid
+          layouts={layouts}
+          renderItem={({ i }) =>
+            i === '50' || i === 'new' ? (
+              <button type="button">{i}</button>
+            ) : null
+          }
+          virtualize={{ overscan: 0 }}
+        />
+        <button type="button">After</button>
+      </>
+    );
+    const page = render(board(cards.slice(1)));
+    const origin = screen.getByText(backwards ? 'After' : 'Before');
+    origin.focus();
+    expect(fireEvent.keyDown(origin, event)).toBe(false);
+    page.rerender(board([{ ...cards[0], i: 'new' }]));
+    runFrames();
+    expect(screen.getByText('new')).toHaveFocus();
+  });
+}
+
 test('a portal uses the iframe for Tab, animation frames and focus retention', () => {
   const { container } = render(<iframe title="Board" />);
   const doc = container.querySelector('iframe')?.contentDocument;

@@ -1,48 +1,84 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
 test('the npm archive supports all README examples in a strict ESM consumer', (t) => {
-  // Reuse installed peer dependencies, but resolve board-grid from the archive.
-  const app = mkdtempSync(resolve('.consumer-'));
-  t.after(() => rmSync(app, { force: true, recursive: true }));
-  const pkg = join(app, 'node_modules/board-grid');
-  mkdirSync(pkg, { recursive: true });
-  assert.ok(process.env.npm_execpath, 'Run via npm run test:package');
-  const archive = execFileSync(
+  // Install outside the repository so undeclared imports cannot resolve
+  // against the project's node_modules. Pack runs the same prepack as npm publish.
+  const stage = mkdtempSync(join(tmpdir(), 'board-grid-consumer-'));
+  t.after(() => rmSync(stage, { force: true, recursive: true }));
+  const npm = process.env.npm_execpath;
+  assert.ok(npm, 'Run via npm run test:package');
+  execFileSync(
     process.execPath,
-    [
-      process.env.npm_execpath,
-      'pack',
-      '--loglevel=error',
-      '--cache',
-      join(app, 'cache'),
-      '--pack-destination',
-      app,
-    ],
-    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] },
-  ).trim();
-  execFileSync('tar', [
-    '-xzf',
-    join(app, archive),
-    '-C',
-    pkg,
-    '--strip-components=1',
-  ]);
+    [npm, 'pack', '--loglevel=error', '--pack-destination', stage],
+    { stdio: 'inherit' },
+  );
+  const archives = readdirSync(stage).filter((file) => file.endsWith('.tgz'));
+  assert.equal(archives.length, 1);
+  const archive = archives[0];
+  const peers = ['react', 'react-dom', '@types/react', '@types/react-dom'];
+  for (const version of ['minimum', 'locked']) {
+    const app = join(stage, version);
+    mkdirSync(app);
+    const versions = peers.map((name) => {
+      if (version === 'minimum') return `${name}@19.0.0`;
+      const manifest = readFileSync(
+        resolve('node_modules', name, 'package.json'),
+        'utf8',
+      );
+      return `${name}@${JSON.parse(manifest).version}`;
+    });
+    checkConsumer(npm, app, archive, versions);
+  }
+  mkdirSync('release', { recursive: true });
+  copyFileSync(join(stage, archive), join('release', archive));
+  console.log(`Verified release/${archive}`);
+});
+
+function checkConsumer(
+  npm: string,
+  app: string,
+  archive: string,
+  versions: string[],
+) {
   writeFileSync(
     join(app, 'package.json'),
     '{"name":"consumer","type":"module"}',
   );
+  execFileSync(
+    process.execPath,
+    [
+      npm,
+      'install',
+      '--ignore-scripts',
+      '--prefer-offline',
+      '--no-audit',
+      '--no-fund',
+      `../${archive}`,
+      ...versions,
+    ],
+    { cwd: app, stdio: 'inherit' },
+  );
+  const pkg = join(app, 'node_modules/board-grid');
   const read = (file: string) => readFileSync(join(pkg, file), 'utf8');
+  const manifest = JSON.parse(read('package.json'));
+  assert.ok(!manifest.private);
+  assert.equal(manifest.license, 'MIT');
+  assert.match(read('LICENSE'), /MIT License/);
+  assert.equal(archive, `board-grid-${manifest.version}.tgz`);
   const readme = read('README.md');
   assert.ok(read('lib/style.css').length > 0);
   for (const doc of [readme, read('ROADMAP.md')]) {
@@ -54,6 +90,23 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
       );
     }
   }
+
+  execFileSync(
+    process.execPath,
+    [
+      '--input-type=module',
+      '-e',
+      `import assert from 'node:assert/strict';
+       import { createElement } from 'react';
+       import { renderToStaticMarkup } from 'react-dom/server';
+       import { BoardGrid, ResponsiveBoardGrid } from 'board-grid';
+       const layouts = [{i:'item',title:'Orders'}];
+       assert.match(renderToStaticMarkup(createElement(BoardGrid,{layouts})), /Orders/);
+       assert.match(renderToStaticMarkup(createElement(ResponsiveBoardGrid,{layouts:{lg:layouts}})), /Orders/);
+       assert.match(import.meta.resolve('board-grid/style.css'), /lib\\/style\\.css$/);`,
+    ],
+    { cwd: app, stdio: 'inherit' },
+  );
 
   // The core entry has no external runtime imports, even in isolation.
   execFileSync(
@@ -89,6 +142,9 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
     writeFileSync(join(app, name), code);
     return name;
   });
+  // Type-only fixtures exercise the published declarations in both modes.
+  const widgetTypes = 'widget-props.types.ts';
+  copyFileSync(join('tests', widgetTypes), join(app, widgetTypes));
   for (const [module, resolution] of [
     ['esnext', 'bundler'],
     ['nodenext', 'nodenext'],
@@ -112,6 +168,7 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
         'react-jsx',
         '--outDir',
         'out',
+        widgetTypes,
         ...sources,
       ],
       { cwd: app, stdio: 'inherit' },
@@ -128,4 +185,4 @@ test('the npm archive supports all README examples in a strict ESM consumer', (t
       },
     );
   }
-});
+}

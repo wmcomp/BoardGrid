@@ -1,5 +1,5 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { sameInputs } from './surface.js';
 import type { LayoutItem } from './types.js';
 import { tabBatches } from './virtualTab.js';
 import { registerTabGrid } from './virtualTabNavigation.js';
@@ -52,9 +52,12 @@ export function useVirtualFocus<T extends object>(
         const { items, canTab } = tabSource.current;
         return tabBatches(items, canTab, runs, backwards);
       },
-      clear: () => setExtra(undefined),
       element: grid,
-      mount: (ids) => flushSync(() => setExtra(ids)),
+      setExtra,
+      trackLayout: () => {
+        const { items } = tabSource.current;
+        return () => sameInputs(items, tabSource.current.items);
+      },
     });
   }, [enabled, ref]);
 

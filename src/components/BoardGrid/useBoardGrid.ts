@@ -1,6 +1,6 @@
 import {
   type PropsWithChildren,
-  useLayoutEffect,
+  useInsertionEffect,
   useMemo,
   useReducer,
   useRef,
@@ -36,11 +36,11 @@ export function useBoardGrid<T extends object = PropsWithChildren>(
   const layouts = useMemo(() => createLayout(input, options), [input, options]);
   const controlled = props.layouts !== undefined;
 
-  // Commands in one batch share a draft. Reconcile on the next commit even
-  // when a controlled owner rejects the edit and retains the same array.
+  // Commands in a batch share a draft. Publish the committed layout before
+  // child refs and layout effects can issue commands, never during render.
   const current = useRef(layouts);
   const [, reconcile] = useReducer((revision: number) => revision + 1, 0);
-  useLayoutEffect(() => {
+  useInsertionEffect(() => {
     current.current = layouts;
   });
 

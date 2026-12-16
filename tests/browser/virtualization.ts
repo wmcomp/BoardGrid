@@ -466,6 +466,27 @@ for (const kind of ['scroll', 'shadow']) {
   });
 }
 
+test('Tab traverses both controls of a shadow widget before probing distant rows in either direction', async (t) => {
+  const page = await openApp(t, fixture, '?case=virtual&probe=shadow');
+  await page.getByText('Before').focus();
+  for (const [key, expected] of [
+    ['Tab', '0'],
+    ['Tab', '0-more'],
+    ['Tab', '199'],
+    ['Tab', '199-more'],
+    ['Shift+Tab', '199'],
+    ['Shift+Tab', '0-more'],
+    ['Shift+Tab', '0'],
+  ]) {
+    await page.keyboard.press(key);
+    await page.waitForFunction(
+      (text) =>
+        document.activeElement?.shadowRoot?.activeElement?.textContent === text,
+      expected,
+    );
+  }
+});
+
 async function countProbes(page: Page) {
   await page
     .locator('[data-board-grid]')

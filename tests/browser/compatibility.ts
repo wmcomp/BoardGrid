@@ -1,0 +1,196 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  afterPaint,
+  cardGeometry,
+  drag,
+  fixture,
+  openApp,
+} from './fixtures.ts';
+
+test('a responsive grid keeps edits when only its container changes width', async (t) => {
+  const page = await openApp(t, fixture, '?case=adaptive');
+  const tile = page.locator('[data-board-card="a"]');
+  const parent = page.locator('main');
+  const edit = async () => {
+    const button = page.getByRole('button', { name: 'Переместить a' });
+    await button.press('Enter');
+    await button.press('ArrowRight');
+    await button.press('Enter');
+    await afterPaint(page);
+  };
+  const resize = async (width: number) => {
+    await parent.evaluate((element, w) => {
+      element.style.width = `${w}px`;
+    }, width);
+    await afterPaint(page);
+    await page.waitForFunction(
+      (expected) =>
+        document
+          .querySelector<HTMLElement>('[data-board-grid]')
+          ?.style.getPropertyValue('--board-columns') === expected,
+      width < 600 ? '2' : '4',
+    );
+  };
+  await tile.waitFor();
+  await resize(360);
+  await edit();
+  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
+  await resize(640);
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 1, 1]);
+  await edit();
+  await edit();
+  await resize(360);
+  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
+  await resize(640);
+  assert.deepEqual(await cardGeometry(tile), [2, 0, 1, 1]);
+});
+
+for (const mode of ['pointer', 'keyboard']) {
+  test(`${mode} swaps both finance metrics with the wide chart in a full group`, async (t) => {
+    const page = await openApp(t, 'dist', '/?example=groups', {
+      viewport: { height: 900, width: 1360 },
+    });
+    const group = page.locator('[data-board-group="finance"]');
+    const grid = group.locator('[data-board-grid="finance"]');
+    const revenue = grid.locator('[data-board-card="revenue"]');
+    const average = grid.locator('[data-board-card="average"]');
+    const chart = grid.locator('[data-board-card="dynamic"]');
+    const handle = revenue.getByRole('button', {
+      name: 'Переместить «Выручка»',
+    });
+    const undo = page.getByRole('button', { name: 'Отменить' });
+
+    async function checkLayout(swapped: boolean) {
+      await afterPaint(page);
+      const row = swapped ? 4 : 0;
+      assert.deepEqual(await cardGeometry(group), [0, 0, 6, 6]);
+      assert.deepEqual(await cardGeometry(revenue), [0, row, 3, 2]);
+      assert.deepEqual(await cardGeometry(average), [3, row, 3, 2]);
+      assert.deepEqual(await cardGeometry(chart), [0, swapped ? 0 : 2, 6, 4]);
+    }
+
+    await checkLayout(false);
+    const step = await grid.evaluate((element) => {
+      const gap = Number.parseFloat(getComputedStyle(element).rowGap);
+      return (element.getBoundingClientRect().height + gap) / 6;
+    });
+    for (const cancel of [true, false]) {
+      if (mode === 'pointer') await drag(page, handle, 0, step, 5);
+      else {
+        await handle.press('Enter');
+        await page.keyboard.press('ArrowDown');
+      }
+      await checkLayout(true);
+      assert.equal(await revenue.getAttribute('data-board-active'), mode);
+      assert.ok(await undo.isDisabled());
+
+      if (cancel) await page.keyboard.press('Escape');
+      if (mode === 'pointer') await page.mouse.up();
+      else if (!cancel) await page.keyboard.press('Enter');
+      await checkLayout(!cancel);
+      assert.equal(await revenue.getAttribute('data-board-active'), null);
+      assert.equal(await undo.isDisabled(), cancel);
+    }
+
+    await undo.click();
+    await checkLayout(false);
+    assert.ok(await undo.isDisabled());
+    await page.getByRole('button', { name: 'Повторить' }).click();
+    await checkLayout(true);
+    await page.reload();
+    await checkLayout(true);
+  });
+}
+
+test('resizing a child by pointer survives a cancelled keyboard resize', async (t) => {
+  const page = await openApp(t, fixture, '?case=nested');
+  const child = page.locator('[data-board-grid="g"] [data-board-card="a"]');
+  const corner = child.locator('[data-resize="se"]');
+  const before = await child.boundingBox();
+  assert.ok(before && before.width > 0 && before.height > 0);
+  await drag(page, corner, before.width, before.height, 4);
+  await page.mouse.up();
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(child), [0, 0, 2, 2]);
+  const after = await child.boundingBox();
+  assert.ok(
+    after && after.width > before.width && after.height > before.height,
+  );
+
+  await corner.press('Enter');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowUp');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(child), [0, 0, 1, 1]);
+  await page.keyboard.press('Escape');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(child), [0, 0, 2, 2]);
+  assert.equal(await corner.getAttribute('aria-pressed'), 'false');
+});
+
+test('a touch tap activates a move handle and Escape restores the card', async (t) => {
+  const page = await openApp(t, fixture, '?case=adaptive', { hasTouch: true });
+  const tile = page.locator('[data-board-card="a"]');
+  const handle = tile.locator('[data-board-drag]');
+  await handle.tap();
+  await tile.locator('[data-board-drag][aria-pressed="true"]').waitFor();
+  await page.keyboard.press('ArrowRight');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
+  await page.keyboard.press('Escape');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 1, 1]);
+  assert.equal(await handle.getAttribute('aria-pressed'), 'false');
+});
+
+test('Escape cancels a keyboard edit before closing the surrounding dialog', async (t) => {
+  const page = await openApp(t, fixture, '?case=adaptive&dialog');
+  const dialog = page.locator('dialog');
+  await dialog.evaluate((element: HTMLDialogElement) => element.showModal());
+  const tile = page.locator('[data-board-card="a"]');
+  const handle = tile.locator('[data-board-drag]');
+  await handle.press('Enter');
+  await page.keyboard.press('ArrowRight');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [1, 0, 1, 1]);
+  await page.keyboard.press('Escape');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 1, 1]);
+  assert.ok(await dialog.isVisible());
+  assert.equal(await handle.getAttribute('aria-pressed'), 'false');
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+});
+
+test('Tab and Shift+Tab mount offscreen inputs in a virtual grid', async (t) => {
+  // Native Tab can skip buttons in WebKit. Text inputs participate in
+  // sequential focus navigation regardless of the system keyboard settings.
+  const page = await openApp(t, fixture, '?case=virtual&inputs', {
+    viewport: { height: 380, width: 800 },
+  });
+  const inputs = page.locator('input');
+  const previous = page.locator('input[aria-label="3"]');
+  const next = page.locator('input[aria-label="4"]');
+  await previous.focus();
+  await afterPaint(page);
+  assert.equal(await next.count(), 0);
+  await page.keyboard.press('Tab');
+  await page.locator('input[aria-label="4"]:focus').waitFor();
+  // Firefox can scroll to the new focus after dispatching the focus event.
+  // Let that scroll finish before moving the viewport away from the input.
+  await page.waitForFunction(() => {
+    const box = document.activeElement?.getBoundingClientRect();
+    return box && box.top >= 0 && box.bottom <= window.innerHeight;
+  });
+  await afterPaint(page);
+  assert.ok((await inputs.count()) < 10);
+
+  await page.evaluate(() => window.scrollTo(0, 5000));
+  await page.locator('input[aria-label="50"]').waitFor();
+  await previous.waitFor({ state: 'detached' });
+  assert.ok(await next.evaluate((input) => input === document.activeElement));
+  await page.keyboard.press('Shift+Tab');
+  await page.locator('input[aria-label="3"]:focus').waitFor();
+  assert.ok((await inputs.count()) < 10);
+});

@@ -1,7 +1,24 @@
 {
 	"name": "board-grid",
 	"version": "1.0.0",
-	"private": true,
+	"description": "Editable React dashboard grids with nested groups, responsive layouts, keyboard controls and row virtualization.",
+	"keywords": [
+		"react",
+		"dashboard",
+		"grid-layout",
+		"drag-and-drop",
+		"responsive",
+		"virtualization"
+	],
+	"homepage": "https://wmcomp.github.io/BoardGrid/",
+	"bugs": {
+		"url": "https://github.com/wmcomp/BoardGrid/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/wmcomp/BoardGrid.git"
+	},
+	"license": "MIT",
 	"type": "module",
 	"exports": {
 		".": {
@@ -20,6 +37,7 @@
 	"types": "./lib/index.d.ts",
 	"files": [
 		"lib",
+		"LICENSE",
 		"ROADMAP.md"
 	],
 	"scripts": {
@@ -31,10 +49,12 @@
 		"dev": "rsbuild dev --open",
 		"format": "biome format --write",
 		"lint": "biome lint src tests",
+		"prepack": "npm run build:lib",
 		"preview": "rsbuild preview",
 		"test": "rstest",
 		"test:browser": "npm run build && npm run build:lib && node --test tests/browser.ts",
-		"test:package": "npm run build:lib && node --test tests/package.ts",
+		"test:compatibility": "npm run build && npm run build:lib && node --test tests/browser/compatibility.ts",
+		"test:package": "node --test tests/package.ts",
 		"test:watch": "rstest --watch",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p tests"
 	},
@@ -79,5 +99,8 @@
 			"version": "^22.22.2 || ^24.15.0 || >=26.0.0",
 			"onFail": "error"
 		}
+	},
+	"publishConfig": {
+		"access": "public"
 	}
 }

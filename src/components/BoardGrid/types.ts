@@ -5,12 +5,24 @@ export type ResizeHandle = 'n' | 's' | 'w' | 'e' | 'nw' | 'ne' | 'sw' | 'se';
 export type SnapStep = number | { x?: number; y?: number };
 export type CompactType = 'vertical' | 'horizontal' | null;
 
-export type LayoutItem<T extends object = PropsWithChildren> = {
-  i: string;
+type Geometry = {
   x: number;
   y: number;
   w: number;
   h: number;
+};
+
+// Without a payload the grid renders the component with empty props.
+type Widget<T extends object> =
+  Record<never, never> extends T
+    ? { component?: FC<T>; payload?: T }
+    :
+        | { component?: FC<T>; payload: T }
+        | { component?: FC<Partial<T>>; payload?: undefined }
+        | { component?: undefined; payload?: T };
+
+type Card<T extends object> = {
+  i: string;
   minW?: number;
   maxW?: number;
   minH?: number;
@@ -26,22 +38,15 @@ export type LayoutItem<T extends object = PropsWithChildren> = {
   isResizable?: boolean;
   isBounded?: boolean;
   resizeHandles?: ResizeHandle[];
-  component?: FC<T>;
-  payload?: T;
   title?: ReactNode;
   children?: LayoutItem<T>[];
 };
 
-export type GridBox = Readonly<
-  Pick<
-    LayoutItem,
-    'i' | 'x' | 'y' | 'w' | 'h' | 'static' | 'isDraggable' | 'isBounded'
-  >
->;
+export type LayoutItem<T extends object = PropsWithChildren> = Geometry &
+  Card<T> &
+  Widget<T>;
+export type LayoutInput<T extends object = PropsWithChildren> =
+  Partial<Geometry> & Card<T> & Widget<T>;
 
-type Geometry = 'x' | 'y' | 'w' | 'h';
-export type LayoutInput<T extends object = PropsWithChildren> = Omit<
-  LayoutItem<T>,
-  Geometry
-> &
-  Partial<Pick<LayoutItem<T>, Geometry>>;
+export type GridBox = Readonly<Geometry> &
+  Readonly<Pick<Card<object>, 'i' | 'static' | 'isDraggable' | 'isBounded'>>;

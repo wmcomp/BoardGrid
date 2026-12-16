@@ -10,6 +10,7 @@ type Sample = {
   layoutMs: number;
   mountMs: number;
   moveMs: number;
+  moveRenders: number;
   resizeStartMs: number;
   resizeCascadeMs: number;
   resizeCancelMs: number;
@@ -17,7 +18,10 @@ type Sample = {
 
 declare global {
   interface Window {
-    benchmarkBoard: (count: number, virtualize: boolean) => Sample;
+    benchmarkBoard: (
+      count: number,
+      mode: 'full' | 'virtual' | 'hook',
+    ) => Sample;
     benchmarkNavigation: (count: number) => Promise<{
       cards: number;
       frameP95Ms: number;
@@ -51,7 +55,7 @@ try {
   const report = [];
   const navigation = [];
   // Give each mode its own page and warm-ups.
-  for (const virtualize of [false, true]) {
+  for (const mode of ['full', 'hook', 'virtual'] as const) {
     const page = await browser.newPage({
       viewport: { height: 900, width: 1280 },
     });
@@ -68,8 +72,8 @@ try {
       const samples: Sample[] = [];
       for (let i = -2; i < 7; i++) {
         const result = await page.evaluate(
-          ({ cards, virtualize }) => window.benchmarkBoard(cards, virtualize),
-          { cards, virtualize },
+          ({ cards, mode }) => window.benchmarkBoard(cards, mode),
+          { cards, mode },
         );
         if (i >= 0) samples.push(result);
       }
@@ -80,18 +84,19 @@ try {
         return Number(values[Math.floor(values.length / 2)].toFixed(3));
       };
       report.push({
-        board: virtualize ? 'virtual' : 'full',
+        board: mode,
         cards,
         domCards: median('domCards'),
         layoutMs: median('layoutMs'),
         mountMs: median('mountMs'),
         moveMs: median('moveMs'),
+        moveRenders: median('moveRenders'),
         resizeCancelMs: median('resizeCancelMs'),
         resizeCascadeMs: median('resizeCascadeMs'),
         resizeStartMs: median('resizeStartMs'),
       });
     }
-    if (virtualize) {
+    if (mode === 'virtual') {
       for (const count of [1000, 10000]) {
         navigation.push(
           await page.evaluate(

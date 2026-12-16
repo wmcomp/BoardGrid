@@ -8,6 +8,7 @@ import {
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import 'board-grid/style.css';
+import { BenchmarkHookBoard } from './BenchmarkHookBoard';
 
 function BenchmarkBoard(props: BoardGridProps) {
   return <BoardGrid {...props} onChange={() => {}} />;
@@ -31,6 +32,7 @@ function step(
   selector: string,
   key: 'ArrowRight' | 'ArrowDown',
   affected: HTMLElement,
+  readRenders?: () => number,
 ) {
   const handle = find(selector);
   const press = (key: string) =>
@@ -53,7 +55,9 @@ function step(
   const before = geometry();
   const startMs = measure(() => handle.click());
   checkHandle(true);
+  const initialRenders = readRenders?.() ?? 0;
   const stepMs = measure(() => press(key));
+  const renders = (readRenders?.() ?? 0) - initialRenders;
   checkHandle(true);
   const after = geometry();
   const cancelMs = measure(() => press('Escape'));
@@ -74,10 +78,12 @@ function step(
     restored.height !== before.height
   )
     throw new Error(`Escape did not restore geometry after ${key}`);
-  return { cancelMs, startMs, stepMs };
+  return { cancelMs, renders, startMs, stepMs };
 }
 
-window.benchmarkBoard = (count, virtualize) => {
+window.benchmarkBoard = (count, mode) => {
+  const virtualize = mode === 'virtual';
+  const Board = mode === 'hook' ? BenchmarkHookBoard : BenchmarkBoard;
   // Ten cards per row with one free column for a collision-free move.
   const cols = 21;
   const rowHeight = 64;
@@ -104,9 +110,10 @@ window.benchmarkBoard = (count, virtualize) => {
   try {
     let preview: LayoutItem[] = [];
     let cancelled = false;
+    let renders = 0;
     const mountMs = measure(() => {
       root.render(
-        <BenchmarkBoard
+        <Board
           cols={cols}
           layouts={layouts}
           onResize={(event) => {
@@ -114,6 +121,10 @@ window.benchmarkBoard = (count, virtualize) => {
           }}
           onResizeStop={(event) => {
             cancelled = event.cancelled;
+          }}
+          renderItem={() => {
+            renders++;
+            return null;
           }}
           rowHeight={rowHeight}
           virtualize={virtualize}
@@ -134,11 +145,14 @@ window.benchmarkBoard = (count, virtualize) => {
       (clipped ? domCards >= count : domCards !== count)
     )
       throw new Error(`Unexpected DOM card count ${domCards} of ${count}`);
-    const { stepMs: moveMs } = step(
+    const { renders: moveRenders, stepMs: moveMs } = step(
       '[data-board-card="9"] [data-board-drag]',
       'ArrowRight',
       find('[data-board-card="9"]'),
+      () => renders,
     );
+    if (moveRenders !== 1)
+      throw new Error(`Move rendered ${moveRenders} widgets`);
     // Check a visible neighbour in the DOM and the end of the column in the
     // full preview, without scrolling the last card into the virtual window.
     const resize = step(
@@ -161,6 +175,7 @@ window.benchmarkBoard = (count, virtualize) => {
       layoutMs,
       mountMs,
       moveMs,
+      moveRenders,
       resizeCancelMs: resize.cancelMs,
       resizeCascadeMs: resize.stepMs,
       resizeStartMs: resize.startMs,
