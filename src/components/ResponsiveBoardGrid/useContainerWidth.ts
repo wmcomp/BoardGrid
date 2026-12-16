@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { observeWidth } from '../BoardGrid/index.js';
 import { defaultBreakpoints } from './constant.js';
 import type { ContainerWidthOptions } from './types.js';
 
@@ -30,12 +31,9 @@ export function useContainerWidth({
         };
       }
 
-      const observer = new view.ResizeObserver(([entry]) => {
-        if (entry) setMeasured(entry.contentRect.width);
-      });
-      observer.observe(node);
+      const disconnect = observeWidth(node, view.ResizeObserver, setMeasured);
       return () => {
-        observer.disconnect();
+        disconnect();
         // A replacement node or a return from fixed width needs a fresh reading.
         setMeasured(undefined);
       };

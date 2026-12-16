@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRsbuild } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
+import {
+  fastHorizontalCompactor,
+  fastVerticalCompactor,
+} from 'board-grid/core';
 import { type Browser, chromium } from 'playwright-core';
 
 type Sample = {
@@ -34,6 +38,59 @@ declare global {
 const rate = Number(process.env.CPU_THROTTLE ?? 1);
 if (!Number.isFinite(rate) || rate < 1)
   throw new RangeError('CPU_THROTTLE must be a finite number >= 1');
+
+function benchmarkPacking() {
+  const report = [];
+  for (const count of [1000, 10000]) {
+    // Reverse the order so both axes must sort. Keep the same shape for
+    // sparse inputs, scaling the coordinates and spans together.
+    for (const scale of [1, 1_000_000]) {
+      const items = Array.from({ length: count }, (_, i) => ({
+        h: scale,
+        i: String(i),
+        w: 2 * scale,
+        x: ((i % 10) * 3 + 1) * scale,
+        y: (Math.floor(i / 10) * 2 + 1) * scale,
+      })).reverse();
+      const grid = { cols: 30 * scale };
+      const measure = (horizontal: boolean) => {
+        const compact = horizontal
+          ? fastHorizontalCompactor
+          : fastVerticalCompactor;
+        const result = compact(items, grid);
+        for (const [index, item] of items.entries()) {
+          const i = Number(item.i);
+          const x = horizontal ? (i % 10) * 2 * scale : item.x;
+          const y = horizontal ? item.y : Math.floor(i / 10) * scale;
+          const packed = result[index];
+          if (packed?.i !== item.i || packed.x !== x || packed.y !== y)
+            throw new Error(`Incorrect packing at ${index}`);
+        }
+        const samples = [];
+        const iterations = 100_000 / count;
+        for (let round = -4; round < 21; round++) {
+          const start = performance.now();
+          for (let i = 0; i < iterations; i++) compact(items, grid);
+          if (round >= 0)
+            samples.push((performance.now() - start) / iterations);
+        }
+        return Number(samples.sort((a, b) => a - b)[10].toFixed(3));
+      };
+      report.push({
+        cards: count,
+        coordinates: scale === 1 ? 'dense' : 'sparse',
+        horizontalMs: measure(true),
+        verticalMs: measure(false),
+      });
+    }
+  }
+  console.log(
+    `Node ${process.version} core compaction. Median ms over 21 batches of 100,000 cards after 4 warm-ups.`,
+  );
+  console.table(report);
+}
+
+benchmarkPacking();
 
 const fixture = mkdtempSync(join(tmpdir(), 'board-grid-benchmark-'));
 let browser: Browser | undefined;

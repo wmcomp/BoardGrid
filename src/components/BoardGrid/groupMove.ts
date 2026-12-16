@@ -5,6 +5,7 @@ import {
   getCompactType,
   type LayoutChange,
 } from './layout.js';
+import { isWrapCompactor } from './policy.js';
 import { type Surface, sameGeometry } from './surface.js';
 import { growGroupForMove } from './transfer.js';
 import type { LayoutItem, ResizeHandle } from './types.js';
@@ -16,7 +17,7 @@ export type ProjectedChange<T extends object> = LayoutChange<T> & {
 // First keep all ordinary swaps inside the original rectangle. Only try
 // extra rows for an overflowing target or a blocked displacement chain.
 export function tryGroupGrowth<T extends object>(
-  { board, items, cols, rows, path }: Surface<T>,
+  { board, items, cols, rows, path, cellSize }: Surface<T>,
   index: number,
   dx: number,
   dy: number,
@@ -31,7 +32,12 @@ export function tryGroupGrowth<T extends object>(
   )
     return local;
 
-  const options = { ...board.options, cols, keepGroupTargets: true };
+  const options = {
+    ...board.options,
+    cellSize: cellSize ?? board.options.cellSize,
+    cols,
+    keepGroupTargets: true,
+  };
   const trial = calculateLayout(
     items,
     index,
@@ -41,11 +47,10 @@ export function tryGroupGrowth<T extends object>(
       ...options,
       boundedRows: rows,
       // Call application hooks with the final group dimensions.
-      compactor: undefined,
+      compactor: isWrapCompactor(options) ? options.compactor : undefined,
       compactType: getCompactType(options),
-      constrainPosition: undefined,
-      constrainSize: undefined,
       rows: undefined,
+      skipConstraints: true,
     },
     handle,
   );
@@ -73,6 +78,7 @@ export function tryGroupGrowth<T extends object>(
     if (!group?.children) return local;
     if (
       (handle ? options.constrainSize : options.constrainPosition) ||
+      card.constraints?.length ||
       options.compactor
     ) {
       const checked = calculateLayout(

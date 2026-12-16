@@ -126,6 +126,7 @@ export function projectRows<T extends object>(
     offset,
     position,
     rowAt,
+    short,
     span,
   };
 }

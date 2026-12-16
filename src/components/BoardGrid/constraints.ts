@@ -1,6 +1,9 @@
 import { type LayoutPolicy, snapshot, validMotion } from './policy.js';
 import type {
+  AspectRatio,
+  ConstraintContext,
   GridBox,
+  GridCellSize,
   LayoutInput,
   LayoutItem,
   ResizeHandle,
@@ -10,17 +13,47 @@ import type {
 type Size = Pick<GridBox, 'w' | 'h'>;
 type Position = Pick<GridBox, 'x' | 'y'>;
 type Bounds = { minW: number; maxW: number; minH: number; maxH: number };
-type Grid = LayoutPolicy & { cols: number; rows?: number };
+export type ConstraintOptions = {
+  /** A nested resize can grow past the current height of its parent. */
+  constraintRows?: number;
+  /** Probe the geometry before applying callbacks to the final dimensions. */
+  skipConstraints?: boolean;
+};
+type Grid = LayoutPolicy & ConstraintOptions & { cols: number; rows?: number };
+type Rule<Value> = (value: Value, context: ConstraintContext) => Value | null;
+type RatioGeometry = {
+  heightFor: (w: number) => number;
+  widthFor: (h: number) => number;
+  stepRatio: number;
+};
 
 export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(value, max));
 }
 
 export function validConstraints<T extends object>(item: LayoutInput<T>) {
+  const { aspectRatio, constraints } = item;
+  if (aspectRatio !== undefined) {
+    const ratio =
+      typeof aspectRatio === 'number' ? aspectRatio : aspectRatio?.pixels;
+    if (!Number.isFinite(ratio) || ratio <= 0) return false;
+  }
+  if (constraints !== undefined) {
+    if (!Array.isArray(constraints)) return false;
+    for (const rule of constraints) {
+      if (!rule || typeof rule !== 'object') return false;
+      const { constrainPosition, constrainSize } = rule;
+      if (
+        (constrainPosition === undefined && constrainSize === undefined) ||
+        (constrainPosition !== undefined &&
+          typeof constrainPosition !== 'function') ||
+        (constrainSize !== undefined && typeof constrainSize !== 'function')
+      )
+        return false;
+    }
+  }
   return (
     validMotion(item) &&
-    (item.aspectRatio === undefined ||
-      (Number.isFinite(item.aspectRatio) && item.aspectRatio > 0)) &&
     [item.minW, item.minH, item.maxW, item.maxH].every(
       (value) => value === undefined || Number.isSafeInteger(value),
     )
@@ -78,19 +111,32 @@ export function growthDelta(required: number, snapStep?: SnapStep) {
   return Math.ceil(required / step) * step;
 }
 
-function context(
-  item: GridBox,
-  items: readonly GridBox[],
+// The grid runs first. Give each rule a fresh snapshot so a mutation in one
+// rule cannot affect the context seen by subsequent rules.
+function applyRules<T extends object, Value>(
+  value: Value,
+  select: (rule: LayoutPolicy) => Rule<Value> | undefined,
+  item: LayoutItem<T>,
+  items: LayoutItem<T>[],
   grid: Grid,
   handle?: ResizeHandle,
 ) {
-  return {
-    cols: grid.cols,
-    handle,
-    item: snapshot(item),
-    items: items.map(snapshot),
-    rows: grid.rows,
-  };
+  if (grid.skipConstraints || (!item.constraints?.length && !select(grid)))
+    return value;
+  for (const entry of [grid, ...(item.constraints ?? [])]) {
+    const rule = select(entry);
+    if (!rule) continue;
+    const next = rule(value, {
+      cols: grid.cols,
+      handle,
+      item: snapshot(item),
+      items: items.map(snapshot),
+      rows: grid.constraintRows ?? grid.rows,
+    });
+    if (!next) return null;
+    value = next;
+  }
+  return value;
 }
 
 export function constrainPosition<T extends object>(
@@ -117,9 +163,13 @@ export function constrainPosition<T extends object>(
         ? item.y
         : snap(requested.y, drop ? 0 : item.y, step.y, 0, maxY),
   };
-  const result = options.constrainPosition
-    ? options.constrainPosition(position, context(item, items, options))
-    : position;
+  const result = applyRules<T, Position>(
+    position,
+    (rule) => rule.constrainPosition,
+    item,
+    items,
+    options,
+  );
   if (
     !result ||
     !Number.isSafeInteger(result.x) ||
@@ -155,25 +205,52 @@ function closestSide(
   return fit;
 }
 
+// A span of N cells contains N - 1 gaps. The step ratio compares changes
+// in the two sides, where each extra cell adds exactly one gap.
+export function ratioGeometry(
+  aspectRatio?: AspectRatio,
+  cellSize?: GridCellSize,
+): RatioGeometry | undefined {
+  if (aspectRatio === undefined) return;
+  if (typeof aspectRatio === 'number') {
+    return {
+      heightFor: (w: number) => w / aspectRatio,
+      stepRatio: aspectRatio,
+      widthFor: (h: number) => h * aspectRatio,
+    };
+  }
+  if (!cellSize) return;
+  const { pixels } = aspectRatio;
+  const { width, height, gapX = 0, gapY = 0 } = cellSize;
+  const stepX = width + gapX;
+  const stepY = height + gapY;
+  return {
+    heightFor: (w: number) => ((w * stepX - gapX) / pixels + gapY) / stepY,
+    stepRatio: (pixels * stepY) / stepX,
+    widthFor: (h: number) => ((h * stepY - gapY) * pixels + gapX) / stepX,
+  };
+}
+
 export function ratioSize(
   requested: Size,
-  ratio: number,
+  ratio: RatioGeometry,
   bounds: Bounds,
   widthDriven: boolean,
 ) {
   const { minW, minH, maxW, maxH } = bounds;
+  const { heightFor, widthFor } = ratio;
   let { w, h } = requested;
   if (widthDriven) {
-    h = Math.max(1, Math.round(w / ratio));
+    h = Math.max(1, Math.round(heightFor(w)));
     if (h < minH || h > maxH) {
       h = clamp(h, minH, maxH);
-      w = closestSide(w, h * ratio, h, (side) => side / ratio);
+      w = closestSide(w, widthFor(h), h, heightFor);
     }
   } else {
-    w = Math.max(1, Math.round(h * ratio));
+    w = Math.max(1, Math.round(widthFor(h)));
     if (w < minW || w > maxW) {
       w = clamp(w, minW, maxW);
-      h = closestSide(h, w / ratio, w, (side) => side * ratio);
+      h = closestSide(h, heightFor(w), w, widthFor);
     }
   }
   return { h, w };
@@ -195,11 +272,16 @@ export function constrainSize<T extends object>(
         w: snap(requested.w, item.w, step.x, minW, maxW),
       }
     : requested;
-  if (size.w === item.w && size.h === item.h) return null;
-  const ratio = item.aspectRatio;
+  const unchanged = size.w === item.w && size.h === item.h;
+  if (unchanged && handle) return null;
+  const ratio = ratioGeometry(item.aspectRatio, options.cellSize);
   if (ratio !== undefined) {
-    const widthDriven =
-      Math.abs(size.w - item.w) >= Math.abs(size.h - item.h) * ratio;
+    // An automatic transfer can keep the longer side while the other side
+    // shrinks in the destination cells. Use the same axis as the fit search.
+    const widthDriven = unchanged
+      ? ratio.stepRatio >= 1
+      : Math.abs(size.w - item.w) >=
+        Math.abs(size.h - item.h) * ratio.stepRatio;
     const axis = widthDriven ? 'w' : 'h';
     const delta = size[axis] - item[axis];
     size = ratioSize(size, ratio, bounds, widthDriven);
@@ -217,9 +299,15 @@ export function constrainSize<T extends object>(
       if (size[axis] !== side) return null;
     }
   }
-  const result = options.constrainSize
-    ? options.constrainSize(size, context(item, items, options, handle))
-    : size;
+  if (unchanged && size.w === item.w && size.h === item.h) return null;
+  const result = applyRules<T, Size>(
+    size,
+    (rule) => rule.constrainSize,
+    item,
+    items,
+    options,
+    handle,
+  );
   if (
     !result ||
     !Number.isSafeInteger(result.w) ||
@@ -229,8 +317,8 @@ export function constrainSize<T extends object>(
     result.h < minH ||
     result.h > maxH ||
     (ratio !== undefined &&
-      result.h !== Math.max(1, Math.round(result.w / ratio)) &&
-      result.w !== Math.max(1, Math.round(result.h * ratio)))
+      result.h !== Math.max(1, Math.round(ratio.heightFor(result.w))) &&
+      result.w !== Math.max(1, Math.round(ratio.widthFor(result.h))))
   )
     return null;
   return { h: result.h, w: result.w };

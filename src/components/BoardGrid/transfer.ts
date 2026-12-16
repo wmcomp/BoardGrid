@@ -4,6 +4,7 @@ import {
   constrainSize,
   growthDelta,
   limits,
+  validConstraints,
 } from './constraints.js';
 import {
   buildLayout,
@@ -18,10 +19,11 @@ import { fitProportionalCard } from './placement.js';
 import {
   compactLayout,
   getCompactType,
+  isWrapCompactor,
   overlaps,
   validPolicy,
 } from './policy.js';
-import type { LayoutItem } from './types.js';
+import type { GridCellSize, LayoutItem } from './types.js';
 
 type Path = readonly string[];
 type Parent<T extends object> = {
@@ -109,7 +111,12 @@ function groupGrowth<T extends object>(
         parent.items,
         { h: bounds.maxH, w: group.w },
         bounds,
-        { cols: parent.cols, snapStep: step },
+        {
+          cellSize: options.cellSize,
+          cols: parent.cols,
+          skipConstraints: true,
+          snapStep: step,
+        },
         handle,
       );
       return maximum?.h ?? group.h;
@@ -121,9 +128,11 @@ function groupGrowth<T extends object>(
       const probe = {
         allowOverlap: options.allowOverlap,
         boundedRows: parent.rows ?? countRows(target),
+        cellSize: options.cellSize,
         cols: parent.cols,
         preventCollision: options.preventCollision,
         rows: parent.rows,
+        skipConstraints: true,
         snapStep: step,
       };
       let height = group.h;
@@ -148,7 +157,7 @@ function groupGrowth<T extends object>(
       const items = children ? [...parent.items] : parent.items;
       if (children) items[parent.index] = { ...group, children };
       const nestedMove = !!children && !!parent.parent;
-      const { compactor, constrainSize } = options;
+      const { compactor } = options;
       const { items: resized } = calculateLayout(
         items,
         parent.index,
@@ -167,11 +176,7 @@ function groupGrowth<T extends object>(
               : compactor,
           // A resize constraint sees the containing grid before its turn
           // to grow, including any unused rows in that grid.
-          constrainSize:
-            nestedMove && constrainSize
-              ? (size, context) =>
-                  constrainSize(size, { ...context, rows: parent.rows })
-              : constrainSize,
+          constraintRows: parent.rows,
           deferChildPacking: !children,
           rows: nestedMove ? undefined : parent.rows,
         },
@@ -249,7 +254,11 @@ function place<T extends object>(
       const [incoming] = createLayout([input], size);
       return {
         automatic: false,
-        items: insertExternal(items, incoming, { ...size, preventCollision }),
+        items: insertExternal(items, incoming, {
+          ...size,
+          compactor: isWrapCompactor(grid) ? grid.compactor : undefined,
+          preventCollision,
+        }),
       };
     }
     if (
@@ -262,7 +271,10 @@ function place<T extends object>(
   }
 
   // An overflowing group can grow if its parent permits it.
-  const search = { ...size, rows: autoPlace ? undefined : rows };
+  const search = {
+    ...size,
+    rows: autoPlace || isWrapCompactor(grid) ? undefined : rows,
+  };
   const placed = createLayout(
     [...items, { ...card, x: undefined, y: undefined }],
     search,
@@ -280,6 +292,7 @@ export function planTransfer<T extends object>(
   sourceOptions: GridOptions = options,
   external = false,
   positionForSize?: (item: LayoutItem<T>) => TransferOptions['position'],
+  destinationCellSize: GridCellSize | undefined = options.cellSize,
 ) {
   const { from = [], to = [], position, autoPlace = false } = options;
   if (
@@ -296,7 +309,12 @@ export function planTransfer<T extends object>(
     return;
   const origin = findGrid(source, from, sourceOptions);
   const card = origin?.items.find((item) => item.i === id);
-  if (!origin || !card || (!external && (locked(card) || card.isBounded)))
+  if (
+    !origin ||
+    !card ||
+    !validConstraints(card) ||
+    (!external && (locked(card) || card.isBounded))
+  )
     return;
   const siblings = origin.items.filter((item) => item !== card);
   const packed = external
@@ -315,7 +333,13 @@ export function planTransfer<T extends object>(
   const { cols, parent, rows } = grid;
   const growth =
     autoPlace && parent ? groupGrowth(parent, target, options) : undefined;
-  const destination = { ...options, cols, itemsPerRow: undefined, rows };
+  const destination = {
+    ...options,
+    cellSize: destinationCellSize,
+    cols,
+    itemsPerRow: undefined,
+    rows,
+  };
   const maxH = growth?.maxHeight() ?? rows ?? Number.MAX_SAFE_INTEGER;
   let input = card;
   if (card.w > cols || (card.aspectRatio !== undefined && card.h > maxH)) {
@@ -345,10 +369,18 @@ export function planTransfer<T extends object>(
     if (!trial?.items) return;
     let placed = trial.items;
     let end = countRows(placed);
-    // Built-in packing can avoid growing a group unnecessarily. Custom
-    // packers receive the final grid dimensions after any necessary growth.
-    if (rows !== undefined && end > rows && getCompactType(options)) {
-      const packed = compactLayout(placed, options);
+    // A gap under a short card can disappear when the whole row wraps.
+    // Measure built-in packing at the receiving width before growing, and
+    // keep custom callbacks for the final dimensions only.
+    if (
+      rows !== undefined &&
+      (isWrapCompactor(options) || (end > rows && getCompactType(options)))
+    ) {
+      const packed = compactLayout(
+        placed,
+        { ...destination, rows: undefined },
+        rows,
+      );
       if (!packed) return;
       placed = packed;
       end = countRows(placed);
@@ -398,7 +430,10 @@ export function planTransfer<T extends object>(
     const { placed } = trial;
     // Snapping and the group's aspect ratio can change both axes. Check
     // the automatic slot only once, with the actual receiving dimensions.
-    if (trial.automatic && destination.constrainPosition) {
+    if (
+      trial.automatic &&
+      (destination.constrainPosition || input.constraints?.length)
+    ) {
       const index = placed.length - 1;
       const point = constrainPosition(
         input,

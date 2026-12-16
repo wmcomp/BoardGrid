@@ -2,6 +2,7 @@ import {
   BoardCard,
   BoardDragHandle,
   BoardGrid,
+  GridBackground,
   type LayoutItem,
   ResponsiveBoardGrid,
   type ResponsiveLayouts,
@@ -34,6 +35,48 @@ function BrowserBoard() {
   const [sourceChanges, setSourceChanges] = useState<LayoutItem[][]>([]);
   const [targetChanges, setTargetChanges] = useState<LayoutItem[][]>([]);
   const [variants, setVariants] = useState<ResponsiveLayouts>({ wide: [card] });
+  if (scenario === 'editor') {
+    return (
+      <main style={{ width: 480 }}>
+        <BoardGrid
+          background={
+            <GridBackground color="#56789a" size={3} variant="dots" />
+          }
+          cols={4}
+          containerPadding={[25, 15]}
+          dragCancel=".actions"
+          dragHandle=".grip"
+          dragThreshold={20}
+          gap={[10, 5]}
+          layouts={
+            sourceChanges.at(-1) ?? [
+              { i: 'clip', w: 2, aspectRatio: { pixels: 1 } },
+            ]
+          }
+          onChange={(items) => setSourceChanges([items])}
+          positionStrategy={params.has('transform') ? 'transform' : 'absolute'}
+          renderItem={() => (
+            <header
+              className="grip"
+              style={{
+                margin: '32px 12px',
+                touchAction: 'none',
+                userSelect: 'none',
+              }}
+            >
+              <span>Title</span> <span className="actions">Actions</span>
+              <button onClick={() => setDisabled('clicked')} type="button">
+                {disabled ?? 'Open'}
+              </button>
+            </header>
+          )}
+          rowHeight={50}
+          rows={8}
+          virtualize
+        />
+      </main>
+    );
+  }
   if (scenario === 'virtual') {
     const probe = params.get('probe');
     if (probe) {
@@ -523,6 +566,23 @@ function BrowserBoard() {
   if (scenario === 'scroll' || scenario === 'wheel') {
     const tall = scenario === 'wheel';
     const spacer = { i: 'spacer', static: true, x: 3, y: 7 };
+    const pixels = params.has('pixels');
+    const items = pixels
+      ? [
+          card,
+          {
+            i: 'clip',
+            static: true,
+            aspectRatio: { pixels: 1 },
+            x: 1,
+            y: 0,
+            w: 1,
+            h: 1,
+          },
+        ]
+      : tall
+        ? [card, spacer]
+        : [card];
     return (
       <main
         data-h={card.h}
@@ -531,15 +591,25 @@ function BrowserBoard() {
           height: tall ? 270 : 140,
           overflowY: 'auto',
           scrollbarGutter: params.has('stable') ? 'stable' : 'auto',
-          width: 800,
+          width: pixels ? 400 : 800,
         }}
       >
-        <BoardGrid
-          cols={4}
-          layouts={tall ? [card, spacer] : [card]}
-          onChange={([next]) => setCard(next)}
-          rowHeight={100}
-        />
+        {params.has('responsive') ? (
+          <ResponsiveBoardGrid
+            breakpoints={{ normal: 0 }}
+            cols={{ normal: 4 }}
+            layouts={{ normal: items }}
+            onChange={(_, __, [next]) => setCard(next)}
+            rowHeight={100}
+          />
+        ) : (
+          <BoardGrid
+            cols={4}
+            layouts={items}
+            onChange={([next]) => setCard(next)}
+            rowHeight={100}
+          />
+        )}
       </main>
     );
   }

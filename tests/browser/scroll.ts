@@ -92,11 +92,18 @@ for (const mode of ['move', 'resize']) {
     await drag(page, handle, 0, dy);
   }
   test(`a scrollbar appearing during ${mode} preserves the preview on release`, async (t) => {
-    for (const suffix of ['', '&stable']) {
+    for (const suffix of ['', '&stable', '&pixels', '&pixels&responsive']) {
       const page = await openApp(t, fixture, `?case=scroll${suffix}`);
+      await afterPaint(page);
       await start(page, 65);
       await afterPaint(page);
       const main = page.locator('main');
+      const tile = page.locator('[data-board-card="a"]');
+      assert.equal(
+        await tile.getAttribute('data-board-active'),
+        'pointer',
+        suffix,
+      );
       assert.ok(
         await main.evaluate(
           (el) =>
@@ -109,8 +116,24 @@ for (const mode of ['move', 'resize']) {
       assert.equal(
         await main.getAttribute(`data-${field}`),
         resizing ? '2' : '1',
+        suffix,
       );
     }
+  });
+  test(`a real resize after a scrollbar during ${mode} still cancels pixel grid edits`, async (t) => {
+    const page = await openApp(t, fixture, '?case=scroll&pixels');
+    await afterPaint(page);
+    await start(page, 65);
+    await afterPaint(page);
+    const tile = page.locator('[data-board-card="a"]');
+    assert.equal(await tile.getAttribute('data-board-active'), 'pointer');
+    await page.locator('main').evaluate((node) => {
+      node.style.width = '450px';
+    });
+    await afterPaint(page);
+    assert.equal(await tile.getAttribute('data-board-active'), null);
+    await page.mouse.up();
+    assert.deepEqual(await cardGeometry(tile), [0, 0, 1, 1]);
   });
   test(`wheel scrolling during ${mode} previews the committed geometry before release`, async (t) => {
     const page = await openApp(t, fixture, '?case=wheel');

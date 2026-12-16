@@ -1,6 +1,9 @@
 import type { ResizeHandle } from './types.js';
 
 export const defaultColumns = 12;
+// The core and React entries are bundled separately. They must recognize
+// each other's built-in compactors even when function identities differ.
+export const compactorDirection = Symbol.for('board-grid.compactorDirection');
 export const defaultOverscan = 2;
 export const tabBatchSize = 16;
 export const tabFrameBudget = 5;
@@ -17,6 +20,8 @@ export const scrollEdge = {
 } as const;
 
 export const clickTolerance = 5;
+export const interactiveSelector =
+  'button:not([data-board-drag]), input, textarea, select, option, label, a[href], [role~="button"], [role~="link"], [contenteditable]:not([contenteditable="false"])';
 export const handles: Record<ResizeHandle, string> = {
   e: 'справа',
   n: 'сверху',

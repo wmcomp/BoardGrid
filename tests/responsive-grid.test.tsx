@@ -8,7 +8,7 @@ import {
 } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createLayout } from '../src/components/BoardGrid';
+import { createLayout, wrapCompactor } from '../src/components/BoardGrid';
 import {
   createResponsiveLayout,
   ResponsiveBoardGrid,
@@ -741,6 +741,322 @@ test('missing entries in a gap map ignore inherited properties', () => {
     '--board-gap': '0px',
     '--board-row-gap': '0px',
   });
+});
+
+test('responsive wrapping preserves authored order when a smaller card could fill a hole', () => {
+  const { container } = render(
+    <ResponsiveBoardGrid
+      breakpoints={{ desktop: 0 }}
+      cols={{ desktop: 4 }}
+      compactor={wrapCompactor}
+      layouts={{ desktop: [{ i: 'a', w: 3 }, { i: 'b', w: 2 }, { i: 'c' }] }}
+      width={400}
+    />,
+  );
+  expect(container.querySelector('[data-board-card="c"]')).toHaveStyle({
+    '--board-card-position-x': '2',
+    '--board-card-position-y': '1',
+  });
+});
+
+test('projected automatic widths wrap in input order even across a breakpoint', () => {
+  const options = {
+    breakpoints: { small: 0, wide: 600 },
+    cols: { small: 4, wide: 8 },
+    layouts: {
+      wide: [
+        { i: 'a', w: 6 },
+        { i: 'b', w: 4 },
+        { i: 'c', w: 2 },
+      ],
+    },
+  };
+  const board = (width: number) => (
+    <ResponsiveBoardGrid {...options} compactor={wrapCompactor} width={width} />
+  );
+  const page = render(board(800));
+  const last = page.container.querySelector('[data-board-card="c"]');
+  expect(last).toHaveStyle({
+    '--board-card-position-x': '4',
+    '--board-card-position-y': '1',
+  });
+  page.rerender(board(400));
+  expect(last).toHaveStyle({
+    '--board-card-position-x': '2',
+    '--board-card-position-y': '1',
+    '--board-card-width': '1',
+  });
+  const { result } = renderHook(() =>
+    useResponsiveLayout({ ...options, compactor: wrapCompactor, width: 400 }),
+  );
+  expect(
+    createLayout(result.current.boardInput, {
+      cols: 4,
+      compactor: wrapCompactor,
+    }),
+  ).toMatchObject([
+    { i: 'a', w: 3, x: 0, y: 0 },
+    { i: 'b', w: 2, x: 0, y: 1 },
+    { i: 'c', w: 1, x: 2, y: 1 },
+  ]);
+  page.rerender(<ResponsiveBoardGrid {...options} width={400} />);
+  expect(last).toHaveStyle({
+    '--board-card-position-x': '3',
+    '--board-card-position-y': '0',
+  });
+});
+
+test('responsive wrapping keeps projected pins and respects explicitly positioned reading order', () => {
+  const options = {
+    breakpoints: { small: 0, wide: 600 },
+    cols: { small: 4, wide: 8 },
+    compactor: wrapCompactor,
+    width: 400,
+  };
+  const pin = { ...card, i: 'pin', static: true, x: 3 };
+  const first = { i: 'a', w: 4 };
+  const second = { i: 'b', w: 4 };
+  const last = { i: 'c', w: 2 };
+  const page = render(
+    <ResponsiveBoardGrid
+      {...options}
+      layouts={{ wide: [first, second, last, pin] }}
+    />,
+  );
+  const tile = (id: string) =>
+    page.container.querySelector(`[data-board-card="${id}"]`);
+  expect(tile('pin')).toHaveStyle({ '--board-card-position-x': '3' });
+  expect(tile('c')).toHaveStyle({
+    '--board-card-position-x': '2',
+    '--board-card-position-y': '1',
+  });
+  page.rerender(
+    <ResponsiveBoardGrid
+      {...options}
+      layouts={{
+        wide: [{ ...first, x: 0, y: 1 }, { ...second, x: 0, y: 0 }, last],
+      }}
+    />,
+  );
+  expect(tile('b')).toHaveStyle({ '--board-card-position-y': '0' });
+  expect(tile('a')).toHaveStyle({ '--board-card-position-y': '1' });
+});
+
+test('responsive wrapping applies the row limit after wrapping at both authored and projected widths', () => {
+  const board = (scale: number) => (
+    <ResponsiveBoardGrid
+      breakpoints={{ small: 0, wide: 600 }}
+      cols={{ small: 3, wide: 3 * scale }}
+      compactor={wrapCompactor}
+      layouts={{
+        wide: [
+          { h: 2, i: 'a', w: scale },
+          { h: 1, i: 'b', w: 2 * scale },
+          { h: 2, i: 'c', w: scale },
+          { h: 2, i: 'd', w: 2 * scale },
+        ],
+      }}
+      rows={4}
+      width={400}
+    />
+  );
+  const page = render(board(1));
+  for (const scale of [1, 2]) {
+    page.rerender(board(scale));
+    expect(page.container.querySelector('[data-board-card="d"]')).toHaveStyle({
+      '--board-card-position-x': '1',
+      '--board-card-position-y': '2',
+    });
+  }
+});
+
+test('a projected pixel group still contains its children at unchanged width', () => {
+  const child = { ...card, h: 2 };
+  const group = {
+    aspectRatio: { pixels: 2 },
+    children: [child],
+    i: 'g',
+    w: 1,
+    x: 0,
+    y: 0,
+  };
+  const options = {
+    breakpoints: { small: 0, wide: 600 },
+    cols: { small: 4, wide: 8 },
+    layouts: { wide: [group] },
+    rowHeight: 100,
+  };
+  for (const width of [800, 400]) {
+    const { layout } = createResponsiveLayout({ ...options, width });
+    expect(layout).toEqual([{ ...group, h: 2 }]);
+  }
+  expect(group).not.toHaveProperty('h');
+});
+
+test('a measured pixel side respects the next positioned card from SSR through later resizes', () => {
+  const watchers = observeContainers();
+  const video = { aspectRatio: { pixels: 1 }, i: 'video', w: 2, x: 0, y: 0 };
+  const caption = { ...card, i: 'caption', w: 2, y: 4 };
+  const options = {
+    breakpoints: { normal: 0 },
+    cols: { normal: 4 },
+    layouts: { normal: [video, caption] },
+    rowHeight: 50,
+  };
+  const board = <ResponsiveBoardGrid {...options} />;
+  expect(renderToStaticMarkup(board)).toContain('data-board-card="video"');
+  const { container } = render(board);
+  const root = container.firstElementChild;
+  if (!root) throw new Error('Missing responsive board');
+  const resize = watchers.get(root);
+  if (!resize) throw new Error('Missing observer');
+  const frame = container.querySelector('[data-board-card="video"]');
+  const label = container.querySelector('[data-board-card="caption"]');
+  for (const width of [400, 500, 300]) {
+    act(() => resize(width));
+    expect(frame).toHaveStyle({
+      '--board-card-height': width === 300 ? '3' : '4',
+    });
+    expect(label).toHaveStyle({ '--board-card-position-y': '4' });
+  }
+  expect(video).not.toHaveProperty('h');
+  expect(() =>
+    createResponsiveLayout({
+      ...options,
+      layouts: { normal: [{ ...video, h: 5 }, caption] },
+    }),
+  ).toThrow('Overlapping layout positions');
+});
+
+test('an estimate that exhausts rows does not prevent the first automatic measurement', () => {
+  const watchers = observeContainers();
+  const options = {
+    breakpoints: { normal: 0 },
+    cols: { normal: 4 },
+    layouts: {
+      normal: [
+        { i: 'video', w: 4, aspectRatio: { pixels: 1 } },
+        { i: 'footer', w: 4, h: 1 },
+      ],
+    },
+    rowHeight: 200,
+    rows: 3,
+  };
+  const board = <ResponsiveBoardGrid {...options} />;
+  expect(renderToStaticMarkup(board)).toContain('data-board-card="footer"');
+  const { container } = render(board);
+  const root = container.firstElementChild;
+  if (!root) throw new Error('Missing responsive board');
+  const footer = container.querySelector('[data-board-card="footer"]');
+  expect(footer).toHaveStyle({ '--board-card-position-y': '1' });
+  act(() => watchers.get(root)?.(400));
+  expect(footer).toHaveStyle({ '--board-card-position-y': '2' });
+  // A fixed or measured width is authoritative.
+  expect(() =>
+    renderToStaticMarkup(<ResponsiveBoardGrid {...options} width={1200} />),
+  ).toThrow(/No room/);
+});
+
+test('a projected pixel card derives its missing side only once alongside positioned cards', () => {
+  const result = createResponsiveLayout({
+    breakpoints: { narrow: 0, wide: 600 },
+    cols: { narrow: 4, wide: 8 },
+    layouts: {
+      wide: [
+        { aspectRatio: { pixels: 2 }, h: 3, i: 'clip', x: 0, y: 0 },
+        { i: 'caption', w: 2, x: 6, y: 0 },
+      ],
+    },
+    rowHeight: 40,
+    width: 320,
+  });
+  expect(result.layout[0]).toMatchObject({ h: 3, w: 3 });
+  expect(result.layout[1]).toMatchObject({ x: 3, y: 0 });
+});
+
+test('pixel ratios follow the current width, padding and gap before and after breakpoint projection', () => {
+  const watchers = observeContainers();
+  const options = {
+    breakpoints: { full: 700, small: 0 },
+    cols: { full: 8, small: 4 },
+    containerPadding: { full: 30, small: [20, 12] },
+    gap: { full: [10, 0], small: [20, 10] },
+    layouts: { full: [{ aspectRatio: { pixels: 16 / 9 }, i: 'video', w: 8 }] },
+    rowHeight: 40,
+  } as const;
+  const page = render(<ResponsiveBoardGrid {...options} width={500} />);
+  const grid = page.container.querySelector('[data-board-grid]');
+  const video = page.container.querySelector('[data-board-card="video"]');
+  expect(watchers.size).toBe(0);
+  expect(grid?.parentElement).toHaveStyle({ padding: '12px 20px' });
+  expect(video).toHaveStyle({
+    '--board-card-height': '5',
+    '--board-card-width': '4',
+  });
+  page.rerender(<ResponsiveBoardGrid {...options} width={600} />);
+  expect(video).toHaveStyle({ '--board-card-height': '7' });
+  page.rerender(<ResponsiveBoardGrid {...options} width={860} />);
+  expect(grid?.parentElement).toHaveStyle({ padding: '30px 30px' });
+  expect(video).toHaveStyle({
+    '--board-card-height': '11',
+    '--board-card-width': '8',
+  });
+  expect(
+    createResponsiveLayout({ ...options, width: 500 }).layout[0],
+  ).toMatchObject({
+    h: 5,
+    w: 4,
+  });
+  expect(
+    createResponsiveLayout({
+      ...options,
+      cellSize: { height: 40, width: 40 },
+      width: 500,
+    }).layout[0],
+  ).toMatchObject({ h: 2, w: 4 });
+});
+
+test('pixel sizes fit an initial estimate and recompute with the measured width', () => {
+  const watchers = observeContainers();
+  const video = { aspectRatio: { pixels: 2 }, i: 'video', w: 8, x: 0, y: 1 };
+  const options = {
+    breakpoints: { full: 700, small: 0 },
+    cols: { full: 8, small: 4 },
+    initialWidth: 1200,
+    layouts: { full: [video] },
+    rowHeight: 40,
+    rows: 6,
+  };
+  const page = render(<ResponsiveBoardGrid {...options} />);
+  const frame = page.container.querySelector('[data-board-card="video"]');
+  expect(frame).toHaveStyle({
+    '--board-card-height': '5',
+    '--board-card-width': '8',
+  });
+  const container = page.container.firstElementChild;
+  if (!container) throw new Error('Missing container');
+  act(() => watchers.get(container)?.(320));
+  expect(frame).toHaveStyle({
+    '--board-card-height': '4',
+    '--board-card-width': '4',
+  });
+  expect(video).not.toHaveProperty('h');
+
+  const chart = { aspectRatio: { pixels: 2 }, h: 3, i: 'chart' };
+  expect(
+    createResponsiveLayout({
+      ...options,
+      layouts: { full: [chart] },
+      width: 320,
+    }).layout[0],
+  ).toMatchObject({ h: 3, w: 3 });
+  expect(
+    createResponsiveLayout({
+      ...options,
+      layouts: { small: [{ ...chart, x: 2 }] },
+      width: 320,
+    }).layout[0],
+  ).toMatchObject({ h: 3, w: 2, x: 2 });
 });
 
 test('hooks retain projected group identities across widths in the same range', () => {

@@ -1,9 +1,53 @@
-import { constrainSize, limits } from './constraints.js';
-import { locked } from './packing.js';
-import { type GridOptions, overlaps } from './policy.js';
+import { compactorDirection, defaultColumns } from './constant.js';
+import { constrainSize, limits, ratioGeometry } from './constraints.js';
+import { locked, validBox } from './packing.js';
+import { type Compactor, type GridOptions, overlaps } from './policy.js';
 import type { LayoutInput, LayoutItem } from './types.js';
 
 type Box = Pick<LayoutItem, 'x' | 'y' | 'w' | 'h'>;
+type Obstacle = Box & { i?: string };
+
+/** Test a proposed rectangle, ignoring the previous position of the same ID. */
+export function getCollisions<T extends Obstacle>(
+  items: readonly T[],
+  candidate: Obstacle,
+): T[] {
+  return items.filter(
+    (item) =>
+      (candidate.i === undefined || item.i !== candidate.i) &&
+      overlaps(item, candidate),
+  );
+}
+
+/** Search in reading order starting at y. Supplying x fixes the column. */
+export function findFreePosition(
+  items: readonly Obstacle[],
+  { i, w, h, x, y = 0 }: Pick<Box, 'w' | 'h'> & Partial<Obstacle>,
+  {
+    cols = defaultColumns,
+    rows = Number.MAX_SAFE_INTEGER,
+  }: Pick<GridOptions, 'cols' | 'rows'> = {},
+) {
+  const start = { h, w, x: x ?? 0, y };
+  if (
+    !Number.isSafeInteger(cols) ||
+    cols < 1 ||
+    !Number.isSafeInteger(rows) ||
+    rows < 1 ||
+    !validBox(start) ||
+    !items.every(validBox)
+  )
+    throw new RangeError('Invalid search dimensions or position');
+  if (start.x + w > cols) return null;
+  const placed = items.filter((item) => i === undefined || i !== item.i);
+  const free = placeFirstFree(
+    start,
+    placed.sort(byBottom),
+    rows,
+    x ?? cols - w,
+  );
+  return free && { x: free.x, y: free.y };
+}
 
 function byBottom(a: Box, b: Box) {
   return a.y + a.h - (b.y + b.h);
@@ -28,8 +72,8 @@ function reserve(placed: Box[], item: Box) {
 }
 
 // Jump to obstacle edges, using the list ordered by bottom edge.
-function placeFirstFree<T extends object>(
-  item: LayoutItem<T>,
+function placeFirstFree<T extends Box>(
+  item: T,
   placed: Box[],
   rows: number,
   lastX = item.x,
@@ -70,6 +114,46 @@ function placeFirstFree<T extends object>(
   return null;
 }
 
+const wrapRows: Compactor = (
+  items,
+  { cols, rows = Number.MAX_SAFE_INTEGER, autoOrder },
+) => {
+  const pins = items.filter(locked).sort(byBottom);
+  const order = items.map((_, i) => i).filter((i) => !locked(items[i]));
+  if (!autoOrder) {
+    order.sort((a, b) => items[a].y - items[b].y || items[a].x - items[b].x);
+  }
+  const result = [...items];
+  let x = 0;
+  let y = 0;
+  let bottom = 0;
+  for (const index of order) {
+    const item = items[index];
+    const lastX = cols - item.w;
+    const sameRow =
+      x > 0 && x <= lastX && y + item.h <= rows
+        ? placeFirstFree({ ...item, x, y }, pins, y + item.h, lastX)
+        : null;
+    const free =
+      sameRow ??
+      placeFirstFree({ ...item, x: 0, y: bottom }, pins, rows, lastX);
+    if (!free) return [];
+    result[index] = free;
+    x = free.x + free.w;
+    y = free.y;
+    bottom = Math.max(bottom, y + free.h);
+  }
+  return result;
+};
+
+/**
+ * Flow in reading order. Once a row has started, a card can only join it
+ * at the same top edge or start a new row below its tallest neighbor.
+ */
+export const wrapCompactor: Compactor = Object.assign(wrapRows, {
+  [compactorDirection]: 'wrap',
+});
+
 // Shrinking the longer side of a proportional card never increases its
 // rounded shorter side. Probe only built-in geometry, then let the application
 // approve or adjust the selected size once, outside the binary search.
@@ -80,8 +164,9 @@ export function fitProportionalCard<T extends object>(
   grid: GridOptions & { cols: number },
   rows: number,
 ) {
-  if (card.aspectRatio === undefined || card.isResizable === false) return;
-  const byWidth = card.aspectRatio >= 1;
+  const ratio = ratioGeometry(card.aspectRatio, grid.cellSize);
+  if (!ratio || card.isResizable === false) return;
+  const byWidth = ratio.stepRatio >= 1;
   const bounds = limits(card, proposed.w, Math.min(proposed.h, rows));
   let low = byWidth ? bounds.minW : bounds.minH;
   let high = byWidth ? bounds.maxW : bounds.maxH;
@@ -91,7 +176,9 @@ export function fitProportionalCard<T extends object>(
     const side = low + Math.floor((high - low) / 2);
     const request = byWidth ? { h: card.h, w: side } : { h: side, w: card.w };
     const size = constrainSize(card, items, request, bounds, {
+      cellSize: grid.cellSize,
       cols: grid.cols,
+      skipConstraints: true,
     });
     if (
       size &&

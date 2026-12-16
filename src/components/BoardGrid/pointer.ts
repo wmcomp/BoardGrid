@@ -6,6 +6,7 @@ import { itemAt } from './events.js';
 import { beginGesture, type GestureState } from './gesture.js';
 import { countRows, getCompactType } from './layout.js';
 import { measures } from './measures.js';
+import { holdGutterWidth } from './observeWidth.js';
 import {
   dropGrid,
   hasReceiverBelow,
@@ -38,6 +39,7 @@ export function startPointer<T extends object>(
   event: ReactPointerEvent,
   id: string,
   handle?: ResizeHandle,
+  currentTarget: Element = event.currentTarget,
 ) {
   const { grid } = state;
   const { board, items, rows, path, projection } = grid;
@@ -48,12 +50,15 @@ export function startPointer<T extends object>(
   if (
     !element ||
     !item ||
+    item.static ||
+    (!handle && item.isDraggable === false) ||
     state.active ||
     event.button !== 0 ||
     event.isPrimary === false
   )
     return;
-  const { pointerId, clientX, clientY, currentTarget } = event;
+  const { pointerId, clientX, clientY } = event;
+  const threshold = handle ? clickTolerance : board.dragThreshold;
   let cells = measures(element, grid);
   const { rect } = cells;
   if (!cells.unitX || !cells.unitY) return;
@@ -64,7 +69,12 @@ export function startPointer<T extends object>(
       : y;
   const rowsMoved = cellOffset(rowPosition(clientY - rect.top), cells.unitY);
   event.stopPropagation();
-  currentTarget.setPointerCapture?.(pointerId);
+  // Capture a selector's stable container only once a drag starts. A short
+  // click must still reach the original descendant, even on a whole card.
+  const deferCapture =
+    currentTarget !== event.currentTarget &&
+    !currentTarget.hasAttribute('data-board-drag');
+  if (!deferCapture) currentTarget.setPointerCapture?.(pointerId);
   // Pointer capture can generate a click even after a drag or cancellation.
   state.ignoreClick = true;
   let dragged = false;
@@ -97,6 +107,14 @@ export function startPointer<T extends object>(
     if (currentTarget.hasPointerCapture?.(pointerId))
       currentTarget.releasePointerCapture(pointerId);
   });
+  if (deferCapture) {
+    // Native image dragging or text selection can steal the pending gesture.
+    const prevent = (event: Event) => {
+      if (event.composedPath().includes(currentTarget)) event.preventDefault();
+    };
+    listen(view, 'dragstart', prevent, true);
+    listen(view, 'selectstart', prevent, true);
+  }
   // Absolutely positioned cards can preview additional rows without
   // changing the space the source occupies until the drag is committed.
   const reservedRows =
@@ -146,6 +164,13 @@ export function startPointer<T extends object>(
           cancel();
           return;
         }
+        if (board.options.cellSize)
+          holdGutterWidth(
+            element,
+            after.width / board.transformScale,
+            board.padding[0],
+            signal,
+          );
         cells = measures(element, {
           ...grid,
           items: display,
@@ -178,10 +203,12 @@ export function startPointer<T extends object>(
     if (
       !dragged &&
       Math.hypot(pointer.clientX - clientX, pointer.clientY - clientY) <=
-        clickTolerance
+        threshold
     )
       return;
     const startingMove = !dragged && !handle;
+    if (startingMove && !releasing && deferCapture)
+      currentTarget.setPointerCapture?.(pointerId);
     activate();
     if (signal.aborted) return;
     dragged = true;
@@ -317,11 +344,16 @@ export function startPointer<T extends object>(
       reservedRows,
     });
   }
-  listen(view, 'pointermove', (pointer) => {
-    if (pointer.pointerId !== pointerId) return;
-    move(pointer);
-    if (dragged) scroll.update(pointer);
-  });
+  listen(
+    view,
+    'pointermove',
+    (pointer) => {
+      if (pointer.pointerId !== pointerId) return;
+      move(pointer);
+      if (dragged) scroll.update(pointer);
+    },
+    deferCapture,
+  );
   function release(pointer: PointerEvent) {
     if (pointer.pointerId !== pointerId) return;
     move(pointer, true);
@@ -349,6 +381,14 @@ export function startPointer<T extends object>(
   }
   function abort(pointer: PointerEvent) {
     if (pointer.pointerId !== pointerId) return;
+    // Touch implicitly captured the original descendant on pointerdown.
+    // Moving capture to the matching ancestor releases that first capture.
+    if (
+      deferCapture &&
+      pointer.type === 'lostpointercapture' &&
+      currentTarget.hasPointerCapture?.(pointerId)
+    )
+      return;
     // Chrome can report lost capture immediately before the matching mouse
     // release. Only pointerup may commit, and a missing release still cancels.
     if (

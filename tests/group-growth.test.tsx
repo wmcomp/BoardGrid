@@ -1,6 +1,10 @@
 import { expect, rs, test } from '@rstest/core';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { BoardGrid, type LayoutItem } from '../src/components/BoardGrid';
+import {
+  BoardGrid,
+  type LayoutItem,
+  wrapCompactor,
+} from '../src/components/BoardGrid';
 
 const card = { h: 1, i: 'a', w: 1, x: 0, y: 0 };
 const pin = { ...card, i: 'pin', static: true, x: 1 };
@@ -268,6 +272,42 @@ test('resizing past the bottom respects child constraints and the board height',
   ]);
 });
 
+test('a child resize grows the group when only wrapping needs another row', () => {
+  const onChange = rs.fn();
+  const children = [
+    { ...card, w: 2 },
+    { ...card, i: 'right', w: 2, x: 2 },
+    { ...card, i: 'next', y: 1 },
+  ];
+  render(
+    <BoardGrid
+      autoGrowGroupsOnResize
+      cols={4}
+      compactor={wrapCompactor}
+      layouts={[{ ...group, children, w: 4 }]}
+      onChange={onChange}
+    />,
+  );
+  press(
+    screen.getByRole('button', { name: 'Изменить размер right снизу' }),
+    'Enter',
+    'ArrowDown',
+    'Enter',
+  );
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([
+    {
+      ...group,
+      children: [
+        children[0],
+        { ...children[1], h: 2 },
+        { ...children[2], y: 2 },
+      ],
+      h: 3,
+      w: 4,
+    },
+  ]);
+});
+
 test('keyboard movement accumulates a child snap step beyond the group edge', () => {
   const onChange = rs.fn();
   const child = { ...card, snapStep: { y: 3 } };
@@ -302,6 +342,45 @@ test('a custom packer replaces vertical compaction during the growth probe', () 
   expect(onChange).toHaveBeenCalledWith([
     { ...owner, children: [{ ...card, y: 1 }], h: 2 },
   ]);
+});
+
+test('child constraints see the grown rows and a group rule can still veto confirmation', () => {
+  const onChange = rs.fn();
+  let allowed = true;
+  render(
+    <BoardGrid
+      autoGrowGroups
+      layouts={[
+        {
+          ...group,
+          children: [
+            {
+              ...card,
+              constraints: [
+                {
+                  constrainPosition: ({ y }, { rows }) => {
+                    expect(rows).toBe(2);
+                    return { x: 1, y };
+                  },
+                },
+              ],
+            },
+          ],
+          constraints: [{ constrainSize: (size) => (allowed ? size : null) }],
+          h: 1,
+        },
+      ]}
+      onChange={onChange}
+    />,
+  );
+  const button = handle();
+  press(button, 'Enter', 'ArrowDown');
+  expect(frame('a')).toHaveStyle({ '--board-card-position-x': '1' });
+  expect(frame('group')).toHaveStyle({ '--board-card-height': '2' });
+  allowed = false;
+  press(button, 'Enter');
+  expect(onChange).not.toHaveBeenCalled();
+  expect(frame('group')).toHaveStyle({ '--board-card-height': '1' });
 });
 
 test('growth uses the corrected position and replans the height of every ancestor', () => {

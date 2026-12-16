@@ -1,6 +1,6 @@
 import type { RowProjection } from './displayRows.js';
 import type { BoardDropEvent, BoardEvents, DropConfig } from './events.js';
-import type { LayoutInput, LayoutItem } from './types.js';
+import type { GridCellSize, LayoutInput, LayoutItem } from './types.js';
 import { sameGridOptions, type useGridOptions } from './useGridOptions.js';
 import { type GroupCollapse, sameCollapse } from './useGroupCollapse.js';
 
@@ -18,8 +18,12 @@ export type Board<T extends object> = {
   autoPlaceOnDrop: boolean;
   canDrop?: (next: LayoutItem<T>[]) => boolean;
   options: ReturnType<typeof useGridOptions>;
+  padding: readonly [number, number];
   events: BoardEvents<T>;
   transformScale: number;
+  dragCancel?: string;
+  dragHandle?: string;
+  dragThreshold: number;
   dropConfig?: DropConfig<T>;
   onDrop?: (event: BoardDropEvent<T>) => void;
   items: LayoutItem<T>[];
@@ -32,6 +36,7 @@ export type Board<T extends object> = {
 
 export type Surface<T extends object> = {
   board: Board<T>;
+  cellSize?: GridCellSize;
   projection?: RowProjection<T>;
   path: readonly string[];
   items: LayoutItem<T>[];
@@ -54,7 +59,17 @@ export function sameInputs<T extends object>(
     const keys = Object.keys(item) as (keyof LayoutInput<T>)[];
     return (
       keys.length === Object.keys(other).length &&
-      keys.every((key) => key in other && item[key] === other[key])
+      keys.every((key) => {
+        if (!(key in other)) return false;
+        if (item[key] === other[key]) return true;
+        // JSX often creates a new { pixels } literal during a live preview.
+        return (
+          key === 'aspectRatio' &&
+          typeof item.aspectRatio === 'object' &&
+          typeof other.aspectRatio === 'object' &&
+          item.aspectRatio.pixels === other.aspectRatio.pixels
+        );
+      })
     );
   });
 }
@@ -92,6 +107,11 @@ export function compatibleSurface<T extends object>(
     !!grid.board.onChange &&
     sameGridOptions(previous.board.options, grid.board.options) &&
     previous.board.transformScale === grid.board.transformScale &&
+    previous.board.padding[0] === grid.board.padding[0] &&
+    previous.board.padding[1] === grid.board.padding[1] &&
+    previous.board.dragCancel === grid.board.dragCancel &&
+    previous.board.dragHandle === grid.board.dragHandle &&
+    previous.board.dragThreshold === grid.board.dragThreshold &&
     previous.board.layoutKey === grid.board.layoutKey &&
     previous.board.autoGrowGroups === grid.board.autoGrowGroups &&
     previous.board.autoGrowGroupsOnResize ===

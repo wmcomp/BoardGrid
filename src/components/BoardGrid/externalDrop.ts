@@ -3,7 +3,7 @@ import { groupGridSelector } from './constant.js';
 import { type DropContext, itemAt } from './events.js';
 import type { Surface } from './interaction.js';
 import { normalizeItem } from './layout.js';
-import { dropPosition } from './measures.js';
+import { dropPosition, surfaceCellSize } from './measures.js';
 import { planTransfer } from './transfer.js';
 import type { LayoutItem } from './types.js';
 
@@ -39,16 +39,25 @@ function planDrop<T extends object>(
   // DataTransfer contents implicitly. Only the caller can supply the model.
   const h = size?.h ?? input.h;
   const w = size?.w ?? input.w;
+  const cellSize =
+    typeof input.aspectRatio === 'object'
+      ? surfaceCellSize(element, grid)
+      : undefined;
   // Only automatic slot widths depend on the destination. A supplied or
   // ratio-derived width is fitted by planTransfer under the drop policy.
   const intrinsicWidth =
     w !== undefined || (h !== undefined && input.aspectRatio !== undefined);
   let card: LayoutItem<T>;
   try {
-    card = normalizeItem<T>({ ...input, h, w }, grid.items.length, {
-      cols: intrinsicWidth ? Number.MAX_SAFE_INTEGER : cols,
-      itemsPerRow: path.length ? undefined : board.options.itemsPerRow,
-    });
+    card = normalizeItem<T>(
+      { ...input, h, w, x: undefined, y: undefined },
+      grid.items.length,
+      {
+        cellSize,
+        cols: intrinsicWidth ? Number.MAX_SAFE_INTEGER : cols,
+        itemsPerRow: path.length ? undefined : board.options.itemsPerRow,
+      },
+    );
   } catch (error) {
     if (error instanceof RangeError) return;
     throw error;
@@ -65,6 +74,7 @@ function planDrop<T extends object>(
     board.options,
     true,
     (fitted) => dropPosition(element, grid, point, fitted),
+    cellSize,
   );
   if (!plan || board.canDrop?.(plan.result) === false) return;
   const item = itemAt(plan.result, path, card.i);

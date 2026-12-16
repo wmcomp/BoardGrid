@@ -3,6 +3,7 @@ import {
   type DropContext,
   type LayoutInput,
   type LayoutItem,
+  overlaps,
 } from '../../../components/BoardGrid';
 import type { ResponsiveLayouts } from '../../../components/ResponsiveBoardGrid';
 import { catalog, columns, initialMetrics, metrics } from './constant';
@@ -73,13 +74,7 @@ export function separate(
     });
     const placed: LayoutItem<Metric>[] = [];
     const inputs = items.map((item) => {
-      const occupied = placed.some(
-        (other) =>
-          item.x < other.x + other.w &&
-          other.x < item.x + item.w &&
-          item.y < other.y + other.h &&
-          other.y < item.y + item.h,
-      );
+      const occupied = placed.some((other) => overlaps(item, other));
       if (occupied) return { ...item, x: undefined };
       placed.push(item);
       return item;

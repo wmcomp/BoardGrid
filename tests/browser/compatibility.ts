@@ -9,6 +9,72 @@ import {
   openApp,
 } from './fixtures.ts';
 
+test('selector drag keeps controls clickable and matches the padded grid and pixel ratio', async (t) => {
+  const page = await openApp(t, fixture, '?case=editor&transform');
+  const tile = page.locator('[data-board-card="clip"]');
+  const title = page.getByText('Title', { exact: true });
+  const container = page.locator('main');
+  const grid = page.locator('[data-board-grid]');
+  const background = page.locator('[data-board-background="dots"]');
+  await title.waitFor();
+  await afterPaint(page);
+  const box = await container.boundingBox();
+  assert.ok(box);
+  assert.deepEqual(await grid.boundingBox(), {
+    x: box.x + 25,
+    y: box.y + 15,
+    width: 430,
+    height: 435,
+  });
+  assert.deepEqual(await background.boundingBox(), await grid.boundingBox());
+  assert.equal(
+    await background.evaluate((el) => getComputedStyle(el).pointerEvents),
+    'none',
+  );
+  assert.equal(
+    await background
+      .locator('span')
+      .evaluate((el) => getComputedStyle(el).backgroundSize),
+    '110px 55px',
+  );
+  assert.equal(box.height, 465);
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 2, 4]);
+  await container.evaluate((el) => {
+    el.style.width = '700px';
+  });
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 2, 6]);
+  await container.evaluate((el) => {
+    el.style.width = '480px';
+  });
+  await afterPaint(page);
+  await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('button', { name: 'clicked' }).waitFor();
+  await drag(page, page.getByText('Actions'), 110, 0);
+  await page.mouse.up();
+  assert.deepEqual(await cardGeometry(tile), [0, 0, 2, 4]);
+  await drag(page, title, 18, 0);
+  await afterPaint(page);
+  assert.equal(await tile.getAttribute('data-board-active'), null);
+  await page.mouse.up();
+  await drag(page, title, 110, 55);
+  await page.mouse.up();
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [1, 1, 2, 4]);
+  assert.deepEqual(await tile.boundingBox(), {
+    x: box.x + 135,
+    y: box.y + 70,
+    width: 210,
+    height: 215,
+  });
+  const resize = tile.locator('[data-resize="e"]');
+  await resize.press('Enter');
+  await resize.press('ArrowRight');
+  await resize.press('Enter');
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(tile), [1, 1, 3, 6]);
+});
+
 async function waitForColumns(page: Page, columns: number) {
   await afterPaint(page);
   await page.waitForFunction(

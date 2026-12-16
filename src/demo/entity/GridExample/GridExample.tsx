@@ -3,7 +3,9 @@ import {
   type BoardInteractionEvent,
   type CompactType,
   createLayout,
+  wrapCompactor,
 } from '../../../components/BoardGrid';
+import { GridBackground } from '../../../components/GridBackground';
 import { ResponsiveBoardGrid } from '../../../components/ResponsiveBoardGrid';
 import { ExampleCatalog, ExampleMetric } from '../../components/GridExample';
 import { GridOption } from '../../components/GridOption';
@@ -32,7 +34,9 @@ export function GridExample() {
   const [width, setWidth] = useState(0);
   const [styleless, setStyleless] = useState(false);
   const [settings, setSettings] = useState(defaultSettings);
-  const [compactType, setCompactType] = useState<CompactType>(null);
+  const [packing, setPacking] = useState<CompactType | 'wrap'>(null);
+  const compactType = packing === 'wrap' ? null : packing;
+  const compactor = packing === 'wrap' ? wrapCompactor : undefined;
   const [collision, setCollision] = useState<Collision>('push');
   const [status, setStatus] = useState({ keyboard: false, text: '' });
   const cols = columns[variant];
@@ -47,18 +51,18 @@ export function GridExample() {
     setLayouts(initialLayouts());
     setStyleless(false);
     setSettings(defaultSettings);
-    setCompactType(null);
+    setPacking(null);
     setCollision('push');
     showStatus('Исходная сетка восстановлена');
   }
 
   function add(kind: Metric['kind']) {
     const item = catalogItem(kind, cards.length, cols);
-    const options = { allowOverlap, cols, compactType };
+    const options = { allowOverlap, cols, compactType, compactor };
     // Changing the packing mode updates the board without emitting onChange.
     // Reserve the cells shown on screen before looking for a free slot.
     const visible =
-      compactType && !allowOverlap ? createLayout(cards, options) : cards;
+      packing && !allowOverlap ? createLayout(cards, options) : cards;
     const next = createLayout([...visible, item], options);
     setLayouts({ ...layouts, [variant]: next });
     showStatus(`Добавлена карточка «${metrics[kind].name}»`);
@@ -84,9 +88,19 @@ export function GridExample() {
       <ResponsiveBoardGrid<Metric>
         allowOverlap={allowOverlap}
         autoPlaceOnDrop={settings.autoPlaceOnDrop}
+        background={
+          settings.background && (
+            <GridBackground color="#dce5f8" variant="cells" />
+          )
+        }
         breakpoints={breakpoints}
+        className={settings.dragHeading ? css.dragHeading : undefined}
         cols={columns}
         compactType={compactType}
+        compactor={compactor}
+        containerPadding={{ desktop: 16, mobile: 8 }}
+        dragHandle={settings.dragHeading ? '[data-board-drag], h2' : undefined}
+        dragThreshold={settings.dragHeading ? 8 : undefined}
         dropConfig={{
           item(context) {
             const kind = droppedKind(context);
@@ -124,6 +138,7 @@ export function GridExample() {
     cards.length,
     collision,
     compactType,
+    compactor,
     layouts,
     settings,
     showStatus,
@@ -153,15 +168,20 @@ export function GridExample() {
               disabled={allowOverlap}
               onChange={(event) => {
                 const value = event.target.value;
-                setCompactType(
-                  value === 'vertical' || value === 'horizontal' ? value : null,
+                setPacking(
+                  value === 'vertical' ||
+                    value === 'horizontal' ||
+                    value === 'wrap'
+                    ? value
+                    : null,
                 );
               }}
-              value={allowOverlap ? 'none' : (compactType ?? 'none')}
+              value={allowOverlap ? 'none' : (packing ?? 'none')}
             >
               <option value="none">Нет</option>
               <option value="vertical">По вертикали</option>
               <option value="horizontal">По горизонтали</option>
+              <option value="wrap">По строкам</option>
             </select>
             <Icon name="down" size={16} />
           </label>

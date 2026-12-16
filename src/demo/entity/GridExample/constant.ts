@@ -1,5 +1,7 @@
 export const defaultSettings = {
   autoPlaceOnDrop: true,
+  background: true,
+  dragHeading: false,
   resizable: true,
   transform: false,
   virtualize: false,
@@ -25,5 +27,15 @@ export const additionalOptions = [
     description: 'Размещать карточки с помощью CSS-свойства transform.',
     key: 'transform',
     label: 'Позиционирование через transform',
+  },
+  {
+    description: 'Показать свободные ячейки и промежутки между ними.',
+    key: 'background',
+    label: 'Фоновая сетка',
+  },
+  {
+    description: 'Начинать перенос после движения более чем на 8 пикселей.',
+    key: 'dragHeading',
+    label: 'Перенос за заголовок',
   },
 ] as const;

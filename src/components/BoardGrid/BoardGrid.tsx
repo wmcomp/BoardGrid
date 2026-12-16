@@ -1,11 +1,13 @@
 import { type PropsWithChildren, useMemo, useState } from 'react';
-import { emptyLayouts, rootPath } from './constant.js';
+import { clickTolerance, emptyLayouts, rootPath } from './constant.js';
+import { spacing } from './coordinates.js';
 import { GridSurface } from './GridSurface.js';
 import { createLayout } from './layout.js';
 import type { BoardGridProps } from './props.js';
 import type { GroupPreview } from './surface.js';
 import { useGridOptions } from './useGridOptions.js';
 import { useGroupCollapse } from './useGroupCollapse.js';
+import { useRootCellSize } from './useRootCellSize.js';
 
 export function BoardGrid<T extends object = PropsWithChildren>(
   props: BoardGridProps<T>,
@@ -18,6 +20,9 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     className,
     collapsedGroupHeight,
     containerRef,
+    dragCancel,
+    dragHandle,
+    dragThreshold = clickTolerance,
     layouts = emptyLayouts,
     gap = 0,
     onChange,
@@ -40,10 +45,9 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     dropConfig,
     onDrop,
   } = props;
-  const intervals = typeof gap === 'number' ? ([gap, gap] as const) : gap;
+  const intervals = spacing(gap);
+  const padding = spacing(props.containerPadding);
   if (
-    intervals.length !== 2 ||
-    intervals.some((value) => !Number.isFinite(value) || value < 0) ||
     [rowHeight, collapsedGroupHeight].some(
       (value) => value !== undefined && (!Number.isFinite(value) || value <= 0),
     )
@@ -52,20 +56,30 @@ export function BoardGrid<T extends object = PropsWithChildren>(
   }
   if (!Number.isFinite(transformScale) || transformScale <= 0)
     throw new RangeError('Invalid grid transformScale');
+  if (!Number.isFinite(dragThreshold) || dragThreshold < 0)
+    throw new RangeError('Invalid grid dragThreshold');
 
-  const options = useGridOptions(props);
+  const collapse = useGroupCollapse(props);
+  const { ref, size } = useRootCellSize(
+    props,
+    padding[0],
+    !collapse || collapse.span === 1,
+  );
+  const options = useGridOptions({ ...props, cellSize: size });
   const items = useMemo(
     () => createLayout(layouts, options),
     [layouts, options],
   );
   const [growth, setGrowth] = useState<GroupPreview<T>>();
-  const collapse = useGroupCollapse(props);
   const board = {
     autoGrowGroups,
     autoGrowGroupsOnResize,
     autoPlaceOnDrop,
     canDrop,
     collapse,
+    dragCancel,
+    dragHandle,
+    dragThreshold,
     dropConfig,
     events: props,
     growth,
@@ -75,6 +89,7 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     onChange: readOnly ? undefined : onChange,
     onDrop,
     options,
+    padding,
     setGrowth,
     showResizeHandles,
     transferGroup,
@@ -83,6 +98,7 @@ export function BoardGrid<T extends object = PropsWithChildren>(
   return (
     <div className={className} ref={containerRef}>
       <GridSurface
+        background={props.background}
         board={board}
         cols={options.cols}
         customHandle={customHandle}
@@ -96,6 +112,7 @@ export function BoardGrid<T extends object = PropsWithChildren>(
         renderGroupHeader={renderGroupHeader}
         renderItem={renderItem}
         renderResizeHandle={renderResizeHandle}
+        rootRef={ref}
         rowHeight={rowHeight}
         rows={options.rows}
         styleless={styleless}

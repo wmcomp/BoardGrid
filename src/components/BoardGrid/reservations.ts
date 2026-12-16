@@ -1,5 +1,90 @@
-import { edgeIndex } from './packing.js';
-import type { GridBox } from './types.js';
+import { clamp, limits, ratioGeometry, ratioSize } from './constraints.js';
+import { edgeIndex, sweep } from './packing.js';
+import type {
+  GridBox,
+  GridCellSize,
+  LayoutInput,
+  LayoutItem,
+} from './types.js';
+
+// Grow from the minimum rectangles toward the next occupied edge. Reversing
+// the axis lets the same maximum-edge index find the nearest start ahead.
+function expandSpans<T extends object>(
+  placed: LayoutItem<T>[],
+  desired: Map<LayoutItem<T>, number>,
+  side: 'w' | 'h',
+) {
+  if (!desired.size) return;
+  const axis = side === 'w' ? 'x' : 'y';
+  const cross = side === 'w' ? 'y' : 'x';
+  const span = side === 'w' ? 'h' : 'w';
+  const boundaries = new Set<number>();
+  let end = 0;
+  for (const card of placed) {
+    boundaries.add(card[cross]);
+    boundaries.add(card[cross] + card[span]);
+    end = Math.max(end, card[axis] + (desired.get(card) ?? card[side]));
+  }
+  const { offsets, add, query } = edgeIndex(boundaries);
+  const order = [...placed].sort((a, b) => b[axis] - a[axis]);
+  for (const card of order) {
+    const from = offsets.get(card[cross]);
+    const to = offsets.get(card[cross] + card[span]);
+    if (from === undefined || to === undefined)
+      throw new RangeError('Unknown card edge');
+    const edge = end - card[axis];
+    const size = desired.get(card);
+    if (size !== undefined) card[side] = Math.min(size, edge - query(from, to));
+    add(from, to, edge);
+  }
+}
+
+/** A new measurement may extend an inferred side into another authored card.
+ * Only retry such collisions, keeping all coordinates and explicit sizes. */
+export function fitPixelSpans<T extends object>(
+  inputs: readonly LayoutInput<T>[],
+  layout: LayoutItem<T>[],
+  placed: LayoutItem<T>[],
+  cellSize: GridCellSize,
+) {
+  const widths = new Map<LayoutItem<T>, number>();
+  const heights = new Map<LayoutItem<T>, number>();
+  for (const [index, input] of inputs.entries()) {
+    if (
+      typeof input.aspectRatio !== 'object' ||
+      input.x == null ||
+      input.y == null
+    )
+      continue;
+    const card = layout[index];
+    const { minW, minH } = limits(card, card.w, card.h);
+    if (input.w === undefined && card.w > minW) {
+      widths.set(card, card.w);
+      card.w = minW;
+    }
+    if (input.h === undefined && card.h > minH) {
+      heights.set(card, card.h);
+      card.h = minH;
+    }
+  }
+  if ((!widths.size && !heights.size) || !sweep(placed, null)) return false;
+  expandSpans(placed, widths, 'w');
+  expandSpans(placed, heights, 'h');
+  // When neither side was supplied, use both available spans as limits.
+  // A neighbor on the right can also reduce the required height, and vice versa.
+  for (const [card, width] of widths) {
+    const height = heights.get(card);
+    if (height === undefined || (card.w === width && card.h === height))
+      continue;
+    const ratio = ratioGeometry(card.aspectRatio, cellSize);
+    if (!ratio) continue;
+    const bounds = limits(card, card.w, card.h);
+    const size = ratioSize(card, ratio, bounds, true);
+    card.w = clamp(size.w, bounds.minW, bounds.maxW);
+    card.h = clamp(size.h, bounds.minH, bounds.maxH);
+  }
+  return true;
+}
 
 function occupancy(boundaries: Set<number>) {
   const { offsets, add, query } = edgeIndex(boundaries);

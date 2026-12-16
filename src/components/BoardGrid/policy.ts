@@ -1,35 +1,39 @@
-import { defaultColumns } from './constant.js';
+import { compactorDirection, defaultColumns } from './constant.js';
 import { locked, sweep } from './packing.js';
 import type {
   CompactType,
   GridBox,
+  GridCellSize,
   LayoutItem,
-  ResizeHandle,
+  PositionConstraint,
+  SizeConstraint,
   SnapStep,
 } from './types.js';
 
 type GridSize = { cols: number; rows?: number };
-type Position = Pick<GridBox, 'x' | 'y'>;
-type Size = Pick<GridBox, 'w' | 'h'>;
-export type ConstraintContext = GridSize & {
-  item: GridBox;
-  items: readonly GridBox[];
-  handle?: ResizeHandle;
+type PackingGrid = GridSize & {
+  /** All movable items were assigned their initial coordinates automatically. */
+  autoOrder?: boolean;
 };
-export type PositionConstraint = (
-  position: Position,
-  context: ConstraintContext,
-) => Position | null;
-export type SizeConstraint = (
-  size: Size,
-  context: ConstraintContext,
-) => Size | null;
 export type Compactor = (
   items: readonly GridBox[],
-  grid: GridSize,
+  grid: PackingGrid,
 ) => readonly Pick<GridBox, 'i' | 'x' | 'y'>[];
 
+function fastCompactor(direction: NonNullable<CompactType>): Compactor {
+  const compact: Compactor = (items) => sweep(items, direction) ?? [];
+  return Object.assign(compact, { [compactorDirection]: direction });
+}
+
+/** Close vertical gaps without crossing locked items or changing columns. */
+export const fastVerticalCompactor = fastCompactor('vertical');
+
+/** Close horizontal gaps without crossing locked items or changing rows. */
+export const fastHorizontalCompactor = fastCompactor('horizontal');
+
 export type LayoutPolicy = {
+  /** Physical cell and gap dimensions for pixel aspect ratios. */
+  cellSize?: GridCellSize;
   /** Legacy vertical packing. Explicit compactType takes precedence. */
   verticalCompact?: boolean;
   /** Pack up, left, or keep gaps (default). */
@@ -54,8 +58,26 @@ export type GridOptions = LayoutPolicy & {
   rows?: number;
 };
 
+function builtInDirection(compactor: Compactor) {
+  return compactorDirection in compactor && compactor[compactorDirection];
+}
+
+export function isWrapCompactor({ allowOverlap, compactor }: LayoutPolicy) {
+  return (
+    !allowOverlap &&
+    typeof compactor === 'function' &&
+    builtInDirection(compactor) === 'wrap'
+  );
+}
+
 export function getCompactType(options: LayoutPolicy): CompactType {
-  if (options.allowOverlap || options.compactor) return null;
+  if (options.allowOverlap) return null;
+  if (options.compactor) {
+    const direction = builtInDirection(options.compactor);
+    return direction === 'vertical' || direction === 'horizontal'
+      ? direction
+      : null;
+  }
   if (options.compactType !== undefined) return options.compactType;
   return options.verticalCompact ? 'vertical' : null;
 }
@@ -83,6 +105,7 @@ export function validMotion({
 
 export function validPolicy(options: LayoutPolicy & Partial<GridSize>) {
   const {
+    cellSize,
     compactType,
     compactor,
     constrainPosition,
@@ -93,6 +116,15 @@ export function validPolicy(options: LayoutPolicy & Partial<GridSize>) {
   } = options;
   return (
     validMotion(options) &&
+    (cellSize === undefined ||
+      (!!cellSize &&
+        Number.isFinite(cellSize.width) &&
+        cellSize.width > 0 &&
+        Number.isFinite(cellSize.height) &&
+        cellSize.height > 0 &&
+        [cellSize.gapX, cellSize.gapY].every(
+          (gap) => gap === undefined || (Number.isFinite(gap) && gap >= 0),
+        ))) &&
     (options.cols === undefined || validStep(options.cols)) &&
     (options.rows === undefined || validStep(options.rows)) &&
     (compactType == null ||
@@ -143,7 +175,7 @@ export function overlaps(a: Box, b: Box) {
 function customPacking<T extends object>(
   items: LayoutItem<T>[],
   compactor: Compactor,
-  grid: GridSize,
+  grid: PackingGrid,
   boundedRows?: number,
 ) {
   const positions = compactor(items.map(snapshot), { ...grid });
@@ -186,20 +218,24 @@ export function compactLayout<T extends object>(
   items: LayoutItem<T>[],
   options: LayoutPolicy & Partial<GridSize>,
   boundedRows?: number,
+  autoOrder = false,
 ) {
   if (options.allowOverlap) return items;
+  // Our own sweep can reuse unchanged objects without copying snapshots
+  // into a callback, matching IDs, then validating all rectangles again.
+  const direction = getCompactType(options);
+  if (direction) return sweep(items, direction);
   if (options.compactor) {
     return customPacking(
       items,
       options.compactor,
       {
+        ...(autoOrder && { autoOrder }),
         cols: options.cols ?? defaultColumns,
         rows: options.rows,
       },
       boundedRows,
     );
   }
-  const direction = getCompactType(options);
-  if (!direction) return items;
-  return sweep(items, direction);
+  return items;
 }

@@ -2,29 +2,32 @@ import type { PropsWithChildren } from 'react';
 import {
   createLayout,
   displacedByPriority,
+  type GridCellSize,
+  getCellSize,
+  hasPixelRatio,
   type LayoutInput,
   type LayoutItem,
+  ratioGeometry,
   ratioSize,
+  wrapCompactor,
 } from '../BoardGrid/index.js';
 import { defaultBreakpoints, defaultCols, emptyLayout } from './constant.js';
 import { searchPositions } from './repack.js';
-import type {
-  GapMap,
-  ResponsiveBoardGridProps,
-  ResponsiveLayoutOptions,
-} from './types.js';
+import type { ResponsiveLayoutOptions, SpacingMap } from './types.js';
 
-function isGapMap(gap: ResponsiveBoardGridProps['gap']): gap is GapMap {
-  return typeof gap === 'object' && gap !== null && !Array.isArray(gap);
+function isSpacingMap(
+  value: ResponsiveLayoutOptions['gap'],
+): value is SpacingMap {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function resolveGap(
-  gap: ResponsiveBoardGridProps['gap'],
+function resolveSpacing(
+  value: ResponsiveLayoutOptions['gap'],
   breakpoint: string,
 ) {
-  if (!isGapMap(gap)) return gap;
-  return Object.prototype.propertyIsEnumerable.call(gap, breakpoint)
-    ? gap[breakpoint]
+  if (!isSpacingMap(value)) return value;
+  return Object.prototype.propertyIsEnumerable.call(value, breakpoint)
+    ? value[breakpoint]
     : undefined;
 }
 
@@ -34,6 +37,11 @@ export function selectLayout<T extends object>({
   layouts = {},
   initialWidth = defaultBreakpoints.lg,
   width = initialWidth,
+  cellSize,
+  collapsedGroupHeight,
+  containerPadding,
+  gap,
+  rowHeight,
 }: ResponsiveLayoutOptions<T>) {
   if (!Number.isFinite(width) || width < 0)
     throw new RangeError('Invalid container width');
@@ -55,6 +63,14 @@ export function selectLayout<T extends object>({
   }
 
   const breakpoint = entries[active][0];
+  const padding = resolveSpacing(containerPadding, breakpoint);
+  const spacing = resolveSpacing(gap, breakpoint);
+  const paddingX = typeof padding === 'number' ? padding : (padding?.[0] ?? 0);
+  const grid = {
+    cols: cols[breakpoint],
+    containerPadding: padding,
+    gap: spacing,
+  };
   // Prefer the closest wider variant, then try narrower ones. An explicit
   // empty array is an independent, intentionally empty board.
   const candidates = [
@@ -65,17 +81,23 @@ export function selectLayout<T extends object>({
     if (!Object.prototype.propertyIsEnumerable.call(layouts, name)) continue;
     const source = layouts[name];
     if (source) {
+      const measure =
+        cellSize === undefined && width > 2 * paddingX && hasPixelRatio(source);
       return {
+        ...grid,
         breakpoint,
-        cols: cols[breakpoint],
+        cellSize: measure
+          ? getCellSize({ ...grid, collapsedGroupHeight, rowHeight, width })
+          : cellSize,
         source,
         sourceCols: cols[name],
       };
     }
   }
   return {
+    ...grid,
     breakpoint,
-    cols: cols[breakpoint],
+    cellSize,
     source: emptyLayout,
     sourceCols: cols[breakpoint],
   };
@@ -89,7 +111,7 @@ function minimumWidth<T extends object>(item: LayoutItem<T>): number {
   return width;
 }
 
-function pinned<T extends object>(item: LayoutItem<T>) {
+function pinned<T extends object>(item: LayoutInput<T>) {
   return item.static || item.isDraggable === false;
 }
 
@@ -99,10 +121,13 @@ function project<T extends object>(
   cols: number,
   rows?: number,
   allowOverlap?: boolean,
+  cellSize?: GridCellSize,
+  inputs?: readonly LayoutInput<T>[],
+  autoWrap = false,
 ): LayoutItem<T>[] {
   if (from === cols) return items;
   const scale = (x: number) => Math.round((x / from) * cols);
-  const projected = items.map((item) => {
+  const projected = items.map((item, index) => {
     const fixed = pinned(item);
     const left = fixed ? item.x : scale(item.x);
     const width =
@@ -116,12 +141,23 @@ function project<T extends object>(
     if (minW > maxW) throw new RangeError(`No room for layout item: ${item.i}`);
     let w = Math.min(maxW, Math.max(minW, width));
     let h = item.h;
-    if (item.aspectRatio !== undefined && w !== item.w) {
+    const ratio = ratioGeometry(item.aspectRatio, cellSize);
+    // Missing sides have no source geometry to scale. Derive them once,
+    // in the active grid, even in a mix of automatic and positioned cards.
+    const input = typeof item.aspectRatio === 'object' && inputs?.[index];
+    if (ratio && input && input.w === undefined && input.h !== undefined) {
+      w = Math.min(maxW, Math.max(minW, Math.round(ratio.widthFor(h))));
+    } else if (ratio && input && input.h === undefined) {
+      h = Math.min(
+        maxH ?? Number.MAX_SAFE_INTEGER,
+        Math.max(1, item.minH ?? 1, Math.round(ratio.heightFor(w))),
+      );
+    } else if (ratio && w !== item.w) {
       // Use the same rounded ratio limits as a horizontal resize. A height
       // limit can reduce the projected width before the group is reflowed.
       const size = ratioSize(
         { h, w },
-        item.aspectRatio,
+        ratio,
         {
           maxH: maxH ?? Number.MAX_SAFE_INTEGER,
           maxW,
@@ -134,8 +170,17 @@ function project<T extends object>(
       if (w !== item.w) h = size.h;
     }
     const next = { ...item, h, w, x: Math.min(left, cols - w) };
-    if (item.children && w !== item.w) {
-      next.children = project(item.children, item.w, w, maxH, allowOverlap);
+    // A pixel ratio can shrink the height even when the width stayed
+    // unchanged. Children still set the minimum height in that case.
+    if (item.children) {
+      next.children = project(
+        item.children,
+        item.w,
+        w,
+        maxH,
+        allowOverlap,
+        cellSize,
+      );
       for (const child of next.children) {
         next.h = Math.max(next.h, child.y + child.h);
       }
@@ -177,6 +222,18 @@ function project<T extends object>(
   }
 
   const displaced = displacedByPriority(groups);
+  if (autoWrap) {
+    // Project dimensions and pins, but do not turn first-fit coordinates
+    // into authored positions. Wrapping must consume the original order.
+    return createLayout(
+      projected.map((item) =>
+        pinned(item) && !displaced.has(item.i)
+          ? item
+          : { ...item, x: undefined, y: undefined },
+      ),
+      { cols, compactor: wrapCompactor, rows },
+    );
+  }
   if (groups[1].some((item) => displaced.has(item.i))) {
     // A clamped pin that hit another pin still takes precedence over every
     // movable card, including one that would otherwise keep its position.
@@ -249,35 +306,57 @@ export function materializeLayout<T extends object>(
   itemsPerRow?: number,
   rows?: number,
   allowOverlap?: boolean,
+  cellSize?: GridCellSize,
+  wrap = false,
 ) {
   // An automatic row has no authored horizontal geometry to interpolate.
   // Reflow it in input order, even if the old row held many more cards.
+  // Only a cell ratio implies a width in the source layout. A pixel-based
+  // width depends on the active container and must not be scaled twice.
   const from = source.every(
     (item) =>
       item.x === undefined &&
       item.w === undefined &&
-      !(item.h !== undefined && item.aspectRatio !== undefined) &&
+      !(item.h !== undefined && typeof item.aspectRatio === 'number') &&
       !item.children,
   )
     ? cols
     : sourceCols;
+  const autoWrap =
+    wrap &&
+    source.every(
+      (item) => pinned(item) || (item.x === undefined && item.y === undefined),
+    );
   const items = createLayout(source, {
     allowOverlap,
+    cellSize: from === cols ? cellSize : undefined,
     cols: from,
+    compactor: autoWrap && from === cols ? wrapCompactor : undefined,
     itemsPerRow:
       itemsPerRow !== undefined && Number.isSafeInteger(itemsPerRow)
         ? Math.min(itemsPerRow, from)
         : itemsPerRow,
-    rows,
+    // An intermediate row in the source grid may not exist after wrapping.
+    rows: autoWrap && from !== cols ? undefined : rows,
   });
-  return project(items, from, cols, rows, allowOverlap);
+  return project(
+    items,
+    from,
+    cols,
+    rows,
+    allowOverlap,
+    cellSize,
+    source,
+    autoWrap,
+  );
 }
 
 /** Resolve the active breakpoint and its geometry without a DOM container. */
 export function createResponsiveLayout<T extends object = PropsWithChildren>(
   options: ResponsiveLayoutOptions<T>,
 ) {
-  const { breakpoint, cols, source, sourceCols } = selectLayout(options);
+  const { breakpoint, cols, source, sourceCols, cellSize } =
+    selectLayout(options);
   const layout = materializeLayout(
     source,
     sourceCols,
@@ -285,6 +364,7 @@ export function createResponsiveLayout<T extends object = PropsWithChildren>(
     options.itemsPerRow,
     options.rows,
     options.allowOverlap,
+    cellSize,
   );
   return { breakpoint, cols, layout };
 }

@@ -1,5 +1,5 @@
 import { groupGridSelector } from './constant.js';
-import { dropPosition } from './measures.js';
+import { dropPosition, surfaceCellSize } from './measures.js';
 import { compatibleSurface, type Surface } from './surface.js';
 import { planTransfer } from './transfer.js';
 import type { LayoutItem } from './types.js';
@@ -125,6 +125,9 @@ export function prepareDrop<T extends object>(
     from.board.options,
     false,
     (fitted) => dropPosition(element, to, event, fitted),
+    typeof item.aspectRatio === 'object'
+      ? surfaceCellSize(element, to)
+      : undefined,
   );
   if (!plan || to.board.canDrop?.(plan.result) === false) return;
   return {

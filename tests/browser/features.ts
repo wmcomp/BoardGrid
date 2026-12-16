@@ -16,6 +16,27 @@ async function openFeatures(t: TestContext) {
   return page;
 }
 
+test('the editor toggles its grid and wraps cards in reading order', async (t) => {
+  const page = await openFeatures(t);
+  const layer = page.locator('[data-board-background="cells"]');
+  await layer.waitFor();
+  await page.getByText('Дополнительные настройки', { exact: true }).click();
+  await page.getByLabel('Фоновая сетка').uncheck();
+  assert.equal(await layer.count(), 0);
+  await page.getByLabel('Перенос за заголовок').check();
+  const revenue = page.locator('[data-board-card="revenue"]');
+  await drag(page, revenue.locator('h2'), 180, 0);
+  await page.mouse.up();
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(revenue), [1, 0, 2, 2]);
+  await page.getByLabel('Уплотнение').selectOption('wrap');
+  assert.deepEqual(await cardGeometry(revenue), [0, 0, 2, 2]);
+  assert.deepEqual(
+    await cardGeometry(page.locator('[data-board-card="conversion"]')),
+    [0, 2, 2, 2],
+  );
+});
+
 test('the feature example returns to the selected preset with its query and hash', async (t) => {
   const page = await openApp(t, 'dist', '/BoardGrid/?view=sales#summary');
   await page.getByLabel('Пресет').selectOption({ label: 'С группами' });

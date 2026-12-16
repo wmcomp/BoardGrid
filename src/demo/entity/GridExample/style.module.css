@@ -130,11 +130,15 @@
 }
 
 .board {
-  padding: 16px;
-  background:
-    radial-gradient(#cdd7ee 1px, transparent 1px) 0 0 / 16px 16px #ecf0fb;
+  background: #ecf0fb;
   border: 1px dashed #b8c7e3;
   border-radius: 16px;
+}
+
+.dragHeading h2 {
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
 }
 
 .board [data-board-card] {
@@ -206,8 +210,5 @@
   }
   .info output {
     flex-basis: 100%;
-  }
-  .board {
-    padding: 8px;
   }
 }

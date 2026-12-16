@@ -99,9 +99,11 @@ function checkConsumer(
       `import assert from 'node:assert/strict';
        import { createElement } from 'react';
        import { renderToStaticMarkup } from 'react-dom/server';
-       import { BoardGrid, ResponsiveBoardGrid } from 'board-grid';
+       import { BoardGrid, GridBackground, ResponsiveBoardGrid } from 'board-grid';
        const layouts = [{i:'item',title:'Orders'}];
        assert.match(renderToStaticMarkup(createElement(BoardGrid,{layouts})), /Orders/);
+       const background = createElement(GridBackground);
+       assert.match(renderToStaticMarkup(createElement(BoardGrid,{layouts,background})), /data-board-background="lines"/);
        assert.match(renderToStaticMarkup(createElement(ResponsiveBoardGrid,{layouts:{lg:layouts}})), /Orders/);
        assert.match(import.meta.resolve('board-grid/style.css'), /lib\\/style\\.css$/);`,
     ],
@@ -119,8 +121,31 @@ function checkConsumer(
      import { readFileSync } from 'node:fs';
      const code = readFileSync(new URL(import.meta.resolve('board-grid/core')));
      const isolated = await import('data:text/javascript;base64,' + code.toString('base64'));
-     assert.deepEqual(Object.keys(isolated).sort(), ['createLayout','transferItem','updateLayout']);
+     assert.deepEqual(Object.keys(isolated).sort(), [
+       'createLayout', 'fastHorizontalCompactor', 'fastVerticalCompactor', 'findFreePosition',
+       'getCellSize', 'getCollisions', 'gridToPixels', 'overlaps', 'pixelsToGrid',
+       'transferItem', 'updateLayout', 'wrapCompactor'
+     ]);
      const items = createLayout([{i:'card'},{i:'g',children:[]}]);
+     assert.deepEqual(isolated.findFreePosition(items, {w:1,h:1}), {x:2,y:0});
+     assert.equal(isolated.getCollisions(items, {...items[0],x:1})[0].i,'g');
+     const metrics = {width:840,cols:8,gap:10,containerPadding:[30,12]};
+     const box = {x:1,y:2,w:3,h:4};
+     assert.deepEqual(isolated.pixelsToGrid(isolated.gridToPixels(box, metrics), metrics), box);
+     assert.equal(isolated.wrapCompactor(items, {cols:1})[1].y,1);
+     const wrapped = createLayout([{i:'a',h:2},{i:'b',w:2},{i:'c',h:2},{i:'d',w:2,h:2}],
+       {cols:3,rows:4,compactor:isolated.wrapCompactor});
+     assert.deepEqual(wrapped.map(({x,y})=>[x,y]), [[0,0],[1,0],[0,2],[1,2]]);
+     // A built-in compactor from a different bundle must still pack before
+     // checking whether the receiving group would need to grow.
+     const board = createLayout([
+       {i:'fixed',static:true,h:3,children:[{i:'a',x:0,y:1,w:1,h:1}]},
+       {i:'incoming',h:2}
+     ]);
+     const moved = transferItem(board, 'incoming', {
+       autoPlace:true, to:['fixed'], compactor:isolated.fastVerticalCompactor
+     });
+     assert.deepEqual(moved[0].children.map(({i,y})=>[i,y]), [['a',0],['incoming',1]]);
      assert.equal(updateLayout(items,'card',0,1)[0].y,1);
      assert.equal(transferItem(items,'card',{to:['g']})[0].children.length,1);`,
     ],

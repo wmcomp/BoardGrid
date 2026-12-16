@@ -4,6 +4,7 @@ import {
   compactLayout,
   countRows,
   type GridOptions,
+  isWrapCompactor,
   overlaps,
 } from './policy.js';
 import type { LayoutItem } from './types.js';
@@ -221,6 +222,9 @@ export function resolveCollisions<T extends object>(
       ? (reorder(others, source, target, keepGroupTargets) ??
         exchange(others, source, target, hits, keepGroupTargets))
       : null;
+  // A vertical collision chain only determines the reading order for wrap.
+  // Its temporary rows must not reject an edit that fits after wrapping.
+  const wrap = isWrapCompactor(options);
   const maxRows =
     rows ??
     (source.isBounded && action !== 'insert'
@@ -229,7 +233,12 @@ export function resolveCollisions<T extends object>(
   const moved =
     shifted ??
     (hits.length
-      ? pushDown(others, target, maxRows, rows ?? bottom)
+      ? pushDown(
+          others,
+          target,
+          wrap ? Number.MAX_SAFE_INTEGER : maxRows,
+          wrap ? Number.MAX_SAFE_INTEGER : (rows ?? bottom),
+        )
       : new Map([[source.i, target]]));
   if (!moved) return items;
   const next = items.map((item) => moved.get(item.i) ?? item);
@@ -237,9 +246,12 @@ export function resolveCollisions<T extends object>(
   if (!packed) return items;
   if (
     options.compactor &&
-    source.isBounded &&
     rows === undefined &&
-    countRows(packed) > bottom
+    (source.isBounded || wrap) &&
+    packed.some(
+      (item) =>
+        (source.isBounded || item.isBounded) && item.y + item.h > bottom,
+    )
   )
     return items;
   // A drag into empty space may settle back at its original position.

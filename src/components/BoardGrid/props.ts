@@ -5,6 +5,7 @@ import type {
   ReactNode,
   Ref,
 } from 'react';
+import type { GridSpacing } from './coordinates.js';
 import type {
   BoardDropEvent,
   BoardEvents,
@@ -24,6 +25,8 @@ export type GroupHeaderControls = {
 };
 
 export type Presentation<T extends object> = PropsWithChildren<{
+  /** Decorative layer rendered under the cards, e.g. <GridBackground />. */
+  background?: ReactNode;
   customHandle?: boolean;
   /** Accessible item name for move and resize buttons. Blank names fall back to the ID. */
   getItemLabel?: (item: LayoutItem<T>) => string;
@@ -72,9 +75,17 @@ export type BoardGridProps<T extends object = PropsWithChildren> =
       collapsedGroups?: readonly string[];
       onCollapsedGroupsChange?: (ids: string[]) => void;
       className?: string;
+      /** Insets of the root grid in CSS pixels, independent of card gaps. */
+      containerPadding?: GridSpacing;
       containerRef?: Ref<HTMLDivElement>;
+      /** CSS selector for a card's pointer drag area, including descendants. */
+      dragHandle?: string;
+      /** Veto pointer drags here. Used alone, the rest of the card is draggable. */
+      dragCancel?: string;
+      /** Start a move after more than this distance in CSS pixels (default 5). */
+      dragThreshold?: number;
       dropConfig?: DropConfig<T>;
-      gap?: number | readonly [number, number];
+      gap?: GridSpacing;
       onDrop?: (event: BoardDropEvent<T>) => void;
       /** Scale applied by an ancestor's CSS transform. */
       transformScale?: number;

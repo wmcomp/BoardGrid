@@ -1,0 +1,62 @@
+.background {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  user-select: none;
+}
+
+.background > span {
+  --dx: calc((100cqw + var(--cell-gap)) / var(--board-columns));
+  --dy: calc(
+    (var(--board-row-height) + var(--cell-row-gap)) *
+    var(--background-span)
+  );
+  --w: calc(var(--dx) - var(--cell-gap));
+  --h: calc(var(--dy) - var(--cell-row-gap));
+  position: absolute;
+  inset: 0;
+}
+
+.lines {
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      currentColor 0 var(--background-size),
+      transparent var(--background-size) calc(var(--w) - var(--background-size)),
+      currentColor calc(var(--w) - var(--background-size)) var(--w),
+      transparent var(--w) var(--dx)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      currentColor 0 var(--background-size),
+      transparent var(--background-size) calc(var(--h) - var(--background-size)),
+      currentColor calc(var(--h) - var(--background-size)) var(--h),
+      transparent var(--h) var(--dy)
+    );
+}
+
+.dots {
+  background-image: radial-gradient(
+    circle at calc(var(--w) / 2) calc(var(--h) / 2),
+    currentColor calc(var(--background-size) / 2),
+    transparent calc(var(--background-size) / 2 + 0.5px)
+  );
+  background-size: var(--dx) var(--dy);
+}
+
+.cells {
+  background-color: currentColor;
+  mask-image:
+    repeating-linear-gradient(
+      to right,
+      black 0 var(--w),
+      transparent var(--w) var(--dx)
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      black 0 var(--h),
+      transparent var(--h) var(--dy)
+    );
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}

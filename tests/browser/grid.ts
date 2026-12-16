@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BoardGridProps } from 'board-grid';
+import { type BoardGridProps, GridBackground, gridToPixels } from 'board-grid';
+import { createElement } from 'react';
 import {
   afterPaint,
   cardGeometry,
@@ -10,6 +11,69 @@ import {
   openApp,
   openGrid,
 } from './fixtures.ts';
+
+test('core coordinates match square cells with reduced gaps inside padding', async (t) => {
+  const metrics = {
+    width: 360,
+    cols: 12,
+    gap: 32,
+    containerPadding: [20, 13] as const,
+  };
+  const item = { i: 'chart', w: 4, h: 2, x: 7, y: 3 };
+  const page = await openGrid(
+    t,
+    {
+      background: createElement(GridBackground),
+      cols: metrics.cols,
+      containerPadding: metrics.containerPadding,
+      gap: metrics.gap,
+      layouts: [item],
+    },
+    metrics.width,
+  );
+  const box = await page.locator('[data-board-card]').boundingBox();
+  const rect = gridToPixels(item, metrics);
+  assert.ok(
+    box &&
+      Math.abs(box.x - rect.left) < 0.1 &&
+      Math.abs(box.y - rect.top) < 0.1,
+  );
+  assert.ok(
+    Math.abs(box.width - rect.width) < 0.1 &&
+      Math.abs(box.height - rect.height) < 0.1,
+  );
+  const layer = page.locator('[data-board-background] span');
+  assert.match(
+    await layer.evaluate((el) => getComputedStyle(el).backgroundImage),
+    /repeating-linear-gradient/,
+  );
+});
+
+test('background follows shortened group rows without affecting following widgets', async (t) => {
+  const page = await openGrid(t, {
+    background: createElement(GridBackground, { variant: 'cells' }),
+    collapsedGroups: ['g'],
+    collapsedGroupHeight: 35,
+    containerPadding: 10,
+    gap: 15,
+    layouts: [
+      { i: 'g', h: 3, children: [], y: 0 },
+      { i: 'widget', y: 3 },
+    ],
+    rowHeight: 85,
+  });
+  const layer = page.locator('[data-board-background] span');
+  assert.equal((await layer.first().boundingBox())?.height, 35);
+  assert.equal((await layer.last().boundingBox())?.y, 60);
+  assert.equal(
+    (await page.locator('[data-board-card="widget"]').boundingBox())?.y,
+    60,
+  );
+  assert.match(
+    await layer.first().evaluate((el) => getComputedStyle(el).maskImage),
+    /repeating-linear-gradient/,
+  );
+});
 
 for (const fixed of [false, true]) {
   test(`root gaps shrink and recover with ${fixed ? 'fixed' : 'square'} rows`, async (t) => {

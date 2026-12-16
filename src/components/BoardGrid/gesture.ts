@@ -7,6 +7,7 @@ import {
   sharesColumns,
   sharesRows,
 } from './layout.js';
+import { surfaceCellSize } from './measures.js';
 import type { prepareDrop } from './pointerDrop.js';
 import { type Surface, sameGeometry } from './surface.js';
 import { replace } from './transfer.js';
@@ -54,6 +55,10 @@ export function beginGesture<T extends object>(
   const grid = state.grid;
   const { board, items, cols, rows, path } = grid;
   const initialItem = items[index];
+  const cellSize =
+    handle && typeof initialItem.aspectRatio === 'object'
+      ? surfaceCellSize(button.closest('[data-board-grid]'), grid)
+      : board.options.cellSize;
   const packing = getCompactType(board.options);
   let started = false;
   const preview: { current: ProjectedChange<T> } = {
@@ -72,7 +77,7 @@ export function beginGesture<T extends object>(
       index,
       dx,
       dy,
-      { ...options, cols, keepGroupTargets: true, rows },
+      { ...options, cellSize, cols, keepGroupTargets: true, rows },
       handle,
       options === board.options && !previousResize?.grown
         ? previousResize
@@ -84,7 +89,7 @@ export function beginGesture<T extends object>(
     const change =
       canGrow && path.length
         ? tryGroupGrowth(
-            { ...grid, board: state.grid.board },
+            { ...grid, board: state.grid.board, cellSize },
             index,
             dx,
             dy,
@@ -215,7 +220,11 @@ export function beginGesture<T extends object>(
       state.grid.board.options;
     if (
       !transfer &&
-      (compactor || constrainPosition || constrainSize) &&
+      (compactor ||
+        constrainPosition ||
+        constrainSize ||
+        initialItem.constraints?.length ||
+        preview.current.grown) &&
       !valid()
     ) {
       finish();

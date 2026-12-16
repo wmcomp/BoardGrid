@@ -1,6 +1,13 @@
 import { clsx } from 'clsx';
-import { type CSSProperties, useCallback, useContext, useMemo } from 'react';
+import {
+  type CSSProperties,
+  type Ref,
+  useCallback,
+  useContext,
+  useMemo,
+} from 'react';
 import { createPortal } from 'react-dom';
+import { BackgroundRows } from '../GridBackground/index.js';
 import { CardFrame } from './CardFrame.js';
 import { BoardStyleless, GridCardContext, GridControls } from './context.js';
 import { projectRows } from './displayRows.js';
@@ -14,6 +21,7 @@ import { useKeyboardAnnouncements } from './useKeyboardAnnouncements.js';
 import { useVirtualRows } from './useVirtualRows.js';
 
 export function GridSurface<T extends object>({
+  background,
   children,
   customHandle,
   getItemLabel,
@@ -23,17 +31,18 @@ export function GridSurface<T extends object>({
   renderResizeHandle,
   renderGroupHeader,
   renderItem,
+  rootRef,
   rowHeight,
   styleless = false,
   virtualize,
   ...grid
-}: Surface<T> & Presentation<T>) {
+}: Surface<T> & Presentation<T> & { rootRef?: Ref<HTMLDivElement> }) {
   const { announcement, announce } = useKeyboardAnnouncements(
     getItemLabel,
     getKeyboardAnnouncement,
   );
   const { cols, rows, gap, path, board } = grid;
-  const { collapse } = board;
+  const { collapse, padding } = board;
   const collapsed = collapse?.groups(path);
   const span = path.length ? 1 : (collapse?.span ?? 1);
   const original = useMemo(
@@ -44,6 +53,7 @@ export function GridSurface<T extends object>({
     activeControls,
     controls,
     display,
+    dragEvents,
     minHeight,
     ref,
     reservedRows,
@@ -285,7 +295,18 @@ export function GridSurface<T extends object>({
 
   return (
     <GridControls.Provider value={controls}>
-      <div className={css.boardGridOuter} style={{ minHeight }}>
+      <div
+        className={css.boardGridOuter}
+        ref={rootRef}
+        style={{
+          minHeight,
+          ...(!path.length &&
+            (padding[0] || padding[1]) && {
+              boxSizing: 'content-box',
+              padding: `${padding[1]}px ${padding[0]}px`,
+            }),
+        }}
+      >
         <div
           className={clsx(
             css.boardGrid,
@@ -298,6 +319,7 @@ export function GridSurface<T extends object>({
             positionStrategy === 'transform' ? 'transform' : undefined
           }
           data-board-styleless={unstyled ? '' : undefined}
+          {...dragEvents}
           ref={ref}
           style={
             {
@@ -310,6 +332,11 @@ export function GridSurface<T extends object>({
             } as CSSProperties
           }
         >
+          {background && (
+            <BackgroundRows.Provider value={projection}>
+              {background}
+            </BackgroundRows.Provider>
+          )}
           {placeholder &&
             createPortal(
               <div

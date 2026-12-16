@@ -2,45 +2,54 @@ import type { PropsWithChildren } from 'react';
 import { type CollisionOptions, resolveCollisions } from './collisions.js';
 import { defaultColumns, directions } from './constant.js';
 import {
+  type ConstraintOptions,
   clamp,
   constrainPosition,
   constrainSize,
   limits,
+  ratioGeometry,
   ratioSize,
   validConstraints,
 } from './constraints.js';
-import { sweep } from './packing.js';
+import { locked, sweep } from './packing.js';
 import { fillGaps } from './placement.js';
 import {
   compactLayout,
   countRows,
   type GridOptions,
   getCompactType,
+  isWrapCompactor,
   validPolicy,
 } from './policy.js';
+import { fitPixelSpans } from './reservations.js';
 import type { LayoutInput, LayoutItem, ResizeHandle } from './types.js';
 
 export { insertExternal } from './collisions.js';
 export {
   type Compactor,
-  type ConstraintContext,
   countRows,
   type GridOptions,
   getCompactType,
   type LayoutPolicy,
-  type PositionConstraint,
-  type SizeConstraint,
   sharesColumns,
   sharesRows,
 } from './policy.js';
-export type { CompactType, GridBox, SnapStep } from './types.js';
+export type {
+  CompactType,
+  ConstraintContext,
+  GridBox,
+  PositionConstraint,
+  SizeConstraint,
+  SnapStep,
+} from './types.js';
 
-type CalculationOptions = CollisionOptions & {
-  /** Height of the grid before a transfer temporarily removed its source. */
-  boundedRows?: number;
-  /** A transfer packs the destination only after placing the incoming card. */
-  deferChildPacking?: boolean;
-};
+type CalculationOptions = CollisionOptions &
+  ConstraintOptions & {
+    /** Height of the grid before a transfer temporarily removed its source. */
+    boundedRows?: number;
+    /** A transfer packs the destination only after placing the incoming card. */
+    deferChildPacking?: boolean;
+  };
 
 export type LayoutChange<T extends object> = {
   dx: number;
@@ -53,6 +62,7 @@ export function normalizeItem<T extends object>(
   item: LayoutInput<T>,
   index: number,
   {
+    cellSize,
     cols,
     itemsPerRow = cols,
     rows = Number.MAX_SAFE_INTEGER,
@@ -62,22 +72,30 @@ export function normalizeItem<T extends object>(
     throw new RangeError('Missing layout id');
   if (!validConstraints(item))
     throw new RangeError(`Invalid layout limits: ${item.i}`);
-  const bounds = limits(item, cols, rows);
+  // Pixel ratios can change on every measurement, including the first one
+  // after SSR. Limit derived sides to the space at the authored position.
+  // A catalog preview has no position yet, even if its input supplied one.
+  const pixels = typeof item.aspectRatio === 'object';
+  const bounds = pixels
+    ? limits(item, cols - (item.x ?? 0), rows - (item.y ?? 0))
+    : limits(item, cols, rows);
   const { minW, minH, maxW, maxH } = bounds;
   const slotWidth =
     Math.floor(cols / itemsPerRow) +
     Number(index % itemsPerRow < cols % itemsPerRow);
-  const { aspectRatio } = item;
+  const ratio = ratioGeometry(item.aspectRatio, cellSize);
   let { w = clamp(slotWidth, minW, maxW), h = minH } = item;
-  if (aspectRatio !== undefined) {
+  if (ratio) {
     if (item.w === undefined && item.h === undefined) {
-      ({ w, h } = ratioSize({ h, w }, aspectRatio, bounds, true));
+      ({ w, h } = ratioSize({ h, w }, ratio, bounds, true));
     } else if (item.w === undefined) {
-      w = Math.max(1, Math.round(h * aspectRatio));
+      w = Math.max(1, Math.round(ratio.widthFor(h)));
     } else if (item.h === undefined) {
-      h = Math.max(1, Math.round(w / aspectRatio));
+      h = Math.max(1, Math.round(ratio.heightFor(w)));
     }
-  }
+    if (pixels && item.w === undefined) w = clamp(w, minW, maxW);
+    if (pixels && item.h === undefined) h = clamp(h, minH, maxH);
+  } else if (pixels && item.w === undefined) w = minW;
   if (
     ![w, h, minW, minH, maxW, maxH].every(Number.isSafeInteger) ||
     w < minW ||
@@ -117,7 +135,7 @@ export function buildLayout<T extends object>(
   ) {
     throw new RangeError('Invalid grid dimensions or itemsPerRow');
   }
-  const dimensions = { cols, itemsPerRow, rows };
+  const dimensions = { cellSize: policy.cellSize, cols, itemsPerRow, rows };
   const ids = new Set<string>();
   const placed: LayoutItem<T>[] = [];
   const layout = items.map((item, index) => {
@@ -149,10 +167,39 @@ export function buildLayout<T extends object>(
     if (item.x != null && item.y != null) placed.push(card);
     return card;
   });
-  if (!policy.allowOverlap && placed.length > 1 && !sweep(placed, null))
+  if (
+    !policy.allowOverlap &&
+    placed.length > 1 &&
+    !sweep(placed, null) &&
+    !(policy.cellSize && fitPixelSpans(items, layout, placed, policy.cellSize))
+  )
     throw new RangeError('Overlapping layout positions');
-  fillGaps(layout, items, placed, cols, rows);
-  const packed = compactLayout(layout, options, boundedRows);
+  // First-fit placement can put a later narrow card ahead of a wider one.
+  // Keep the authored order available to a row-wrapping compactor.
+  const autoOrder =
+    !!policy.compactor &&
+    items.every(
+      (item, index) =>
+        locked(layout[index]) || (item.x === undefined && item.y === undefined),
+    );
+  const wrap = isWrapCompactor(policy);
+  // Wrapping assigns the initial slots itself. For mixed layouts first fit
+  // only establishes reading order and lock positions, not the final height.
+  if (!wrap || !autoOrder || layout.some(locked))
+    fillGaps(
+      layout,
+      items,
+      placed,
+      cols,
+      wrap ? Number.MAX_SAFE_INTEGER : rows,
+    );
+  const packed = compactLayout(
+    layout,
+    options,
+    // Only an edit has a previous wrapped height for bounded cards.
+    boundedRows ?? (wrap ? rows : undefined),
+    autoOrder,
+  );
   if (!packed) throw new RangeError('Invalid compactor result');
   return packed;
 }

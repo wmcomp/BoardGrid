@@ -10,6 +10,39 @@ import {
   openGrid,
 } from './fixtures.ts';
 
+test('a touch drag starting on a nested title transfers capture to the selected header', async (t) => {
+  const page = await openApp(t, fixture, '?case=editor', { hasTouch: true });
+  const tile = page.locator('[data-board-card="clip"]');
+  const title = page.getByText('Title', { exact: true });
+  await title.waitFor();
+  await afterPaint(page);
+  const box = await title.boundingBox();
+  assert.ok(box);
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [{ x, y }],
+  });
+  for (const dx of [30, 60, 110]) {
+    await session.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x: x + dx, y: y + dx / 2 }],
+    });
+    await afterPaint(page);
+  }
+  assert.equal(await tile.getAttribute('data-board-active'), 'pointer');
+  assert.deepEqual(await cardGeometry(tile), [1, 1, 2, 4]);
+  await session.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+  });
+  await afterPaint(page);
+  assert.equal(await tile.getAttribute('data-board-active'), null);
+  assert.deepEqual(await cardGeometry(tile), [1, 1, 2, 4]);
+});
+
 for (const scenario of ['adaptive', 'nested']) {
   test(`pointer and keyboard moves share the active icon on the ${scenario} grid`, async (t) => {
     const page = await openApp(t, fixture, `?case=${scenario}`);
