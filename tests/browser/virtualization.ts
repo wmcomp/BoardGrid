@@ -709,8 +709,14 @@ for (const width of [375, 1360]) {
         name: `Группа ${number}`,
       });
       assert.equal(await page.locator('[data-virtual-board]').count(), 0);
-      await heading.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      // A centered heading can start half a pixel above the viewport after
+      // scrollIntoView rounds the offset. Align the group itself instead.
+      await page
+        .locator('[data-board-group]')
+        .filter({ has: heading })
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await afterPaint(page);
+      await checkDemoTarget(heading);
       await contained.check();
       await afterPaint(page);
       await checkDemoTarget(heading);
