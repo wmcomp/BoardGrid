@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { Page } from 'playwright-core';
 import {
   afterPaint,
   cardGeometry,
@@ -7,6 +8,17 @@ import {
   fixture,
   openApp,
 } from './fixtures.ts';
+
+async function waitForColumns(page: Page, columns: number) {
+  await afterPaint(page);
+  await page.waitForFunction(
+    (expected) =>
+      document
+        .querySelector<HTMLElement>('[data-board-grid]')
+        ?.style.getPropertyValue('--board-columns') === expected,
+    String(columns),
+  );
+}
 
 test('a responsive grid keeps edits when only its container changes width', async (t) => {
   const page = await openApp(t, fixture, '?case=adaptive');
@@ -23,14 +35,7 @@ test('a responsive grid keeps edits when only its container changes width', asyn
     await parent.evaluate((element, w) => {
       element.style.width = `${w}px`;
     }, width);
-    await afterPaint(page);
-    await page.waitForFunction(
-      (expected) =>
-        document
-          .querySelector<HTMLElement>('[data-board-grid]')
-          ?.style.getPropertyValue('--board-columns') === expected,
-      width < 600 ? '2' : '4',
-    );
+    await waitForColumns(page, width < 600 ? 2 : 4);
   };
   await tile.waitFor();
   await resize(360);
@@ -148,6 +153,9 @@ test('Escape cancels a keyboard edit before closing the surrounding dialog', asy
   const page = await openApp(t, fixture, '?case=adaptive&dialog');
   const dialog = page.locator('dialog');
   await dialog.evaluate((element: HTMLDialogElement) => element.showModal());
+  // Opening the dialog changes the grid's breakpoint. A change during an
+  // edit would cancel it before the first Escape key reaches the grid.
+  await waitForColumns(page, 4);
   const tile = page.locator('[data-board-card="a"]');
   const handle = tile.locator('[data-board-drag]');
   await handle.press('Enter');
