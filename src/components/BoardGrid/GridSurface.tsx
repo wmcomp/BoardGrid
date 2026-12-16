@@ -3,6 +3,7 @@ import { type CSSProperties, useCallback, useContext, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { CardFrame } from './CardFrame.js';
 import { BoardStyleless, GridCardContext, GridControls } from './context.js';
+import { projectRows } from './displayRows.js';
 import { GridItem } from './GridItem.js';
 import { type Surface, useInteraction } from './interaction.js';
 import { countRows } from './layout.js';
@@ -31,6 +32,14 @@ export function GridSurface<T extends object>({
     getItemLabel,
     getKeyboardAnnouncement,
   );
+  const { cols, rows, gap, path, board } = grid;
+  const { collapse } = board;
+  const collapsed = collapse?.groups(path);
+  const span = path.length ? 1 : (collapse?.span ?? 1);
+  const original = useMemo(
+    () => projectRows(grid.items, collapsed, span),
+    [grid.items, collapsed, span],
+  );
   const {
     activeControls,
     controls,
@@ -39,20 +48,29 @@ export function GridSurface<T extends object>({
     ref,
     reservedRows,
     placeholder,
-  } = useInteraction({ ...grid, rowHeight }, customHandle, announce);
-  const { cols, rows, gap, path, board } = grid;
+  } = useInteraction(
+    { ...grid, projection: original, rowHeight },
+    customHandle,
+    announce,
+  );
+  const projection = useMemo(
+    () =>
+      display === grid.items ? original : projectRows(display, collapsed, span),
+    [display, grid.items, original, collapsed, span],
+  );
   const inherited = useContext(BoardStyleless);
   // Groups follow their card. A BoardGrid mounted inside a widget starts fresh.
   const unstyled = path.length ? inherited : styleless;
   const [columnGap, rowGap] = gap;
-  const count = rows ?? reservedRows ?? countRows(display);
+  const total = rows ?? reservedRows ?? countRows(display);
+  const count = projection?.displayRow(total) ?? total;
   const isItemFocusable =
     typeof virtualize === 'object' ? virtualize.isItemFocusable : undefined;
   const customWidgets = !!children || !!renderItem;
   const canTab = useCallback(
     (item: LayoutItem<T>) => {
       // A static parent does not disable its children's editing controls.
-      if (controls && item.children) return true;
+      if ((controls || collapse) && item.children) return true;
       if (
         controls &&
         !item.static &&
@@ -74,7 +92,7 @@ export function GridSurface<T extends object>({
         (content != null && typeof content === 'object')
       );
     },
-    [controls, customWidgets, isItemFocusable],
+    [collapse, controls, customWidgets, isItemFocusable],
   );
   // Virtualize groups as a unit. Only the root can toggle windowing.
   const { edges, visible } = useVirtualRows(path.length ? null : ref, {
@@ -82,6 +100,7 @@ export function GridSurface<T extends object>({
     canTab,
     gap: rowGap,
     items: display,
+    projection,
     rows: count,
     scale: board.transformScale,
     virtualize,
@@ -99,20 +118,32 @@ export function GridSurface<T extends object>({
         props?.children === undefined && !item.children
           ? renderItem?.(item)
           : props?.children;
+      const position = projection?.position(item) ?? item;
+      const groupControls = item.children
+        ? {
+            collapsed: !!collapsed?.has(item.i),
+            collapsible:
+              !!collapse && (!!path.length || collapse.canToggleRoot),
+            toggle: () => collapse?.toggle(path, item.i),
+          }
+        : undefined;
       return (
         <CardFrame
           {...props}
+          groupControls={groupControls}
           groupHeader={
-            props?.groupHeader ?? (item.children && renderGroupHeader?.(item))
+            props?.groupHeader ??
+            (groupControls && renderGroupHeader?.(item, groupControls))
           }
           itemLabel={getItemLabel?.(item)}
           key={item.i}
           layout={item}
           local={local}
+          position={position}
           renderResizeHandle={renderResizeHandle}
           style={
             typeof positionStrategy === 'function'
-              ? { ...positionStrategy(item), ...props?.style }
+              ? { ...positionStrategy(position), ...props?.style }
               : props?.style
           }
         >
@@ -121,8 +152,12 @@ export function GridSurface<T extends object>({
       );
     },
     [
+      collapse,
+      collapsed,
       getItemLabel,
+      path,
       positionStrategy,
+      projection,
       renderGroupHeader,
       renderItem,
       renderResizeHandle,
@@ -255,7 +290,7 @@ export function GridSurface<T extends object>({
           className={clsx(
             css.boardGrid,
             rows === undefined && css.autoRows,
-            columnGap === rowGap && css.uniformGaps,
+            columnGap === rowGap && span === 1 && css.uniformGaps,
             !unstyled && css.styled,
           )}
           data-board-grid={group ?? ''}
@@ -268,10 +303,10 @@ export function GridSurface<T extends object>({
             {
               '--board-columns': cols,
               '--board-gap': `${columnGap}px`,
+              '--board-parent-rows': path.length ? total : undefined,
               '--board-row-gap': `${rowGap}px`,
               '--board-row-height': rowHeight ? `${rowHeight}px` : undefined,
-              '--board-rows': count,
-              height: path.length ? '100%' : undefined,
+              '--board-rows': projection?.offset(count) ?? count,
             } as CSSProperties
           }
         >
@@ -307,7 +342,9 @@ export function GridSurface<T extends object>({
                 className={css.virtualEdge}
                 data-board-edge=""
                 key={key}
-                style={{ top: `calc(var(--step-y) * ${row})` }}
+                style={{
+                  top: `calc(var(--step-y) * ${projection?.offset(row) ?? row})`,
+                }}
               />
             ))}
         </div>

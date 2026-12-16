@@ -15,9 +15,11 @@ import type { LayoutItem } from './types.js';
 
 export function CardFrame<T extends object, U extends object>({
   layout,
+  position = layout,
   local,
   itemLabel,
   renderResizeHandle,
+  groupControls,
   groupHeader,
   children,
   className,
@@ -28,9 +30,12 @@ export function CardFrame<T extends object, U extends object>({
   const styleless = useContext(BoardStyleless);
   const parent = useContext(GridCardContext);
   const nested = parent !== null && typeof parent !== 'function';
-  const { x = 0, y = 0, w = 1, h = 1 } = layout ?? {};
-  const title =
-    local?.title ?? layout?.title ?? (layout?.children ? 'Группа' : undefined);
+  const { x = 0, y = 0, w = 1, h = 1 } = position ?? {};
+  const collapsed = groupControls?.collapsed;
+  const name = local?.title ?? layout?.title;
+  const title = name ?? (layout?.children ? 'Группа' : undefined);
+  const groupName =
+    (typeof name === 'string' && name.trim()) || itemLabel || layout?.i;
   // A local title (including an explicit false) takes precedence over the
   // board's title even if renderItem creates a new React element for it.
   const inheritedTitle = nested && parent.id === layout?.i && parent.ownsTitle;
@@ -45,7 +50,7 @@ export function CardFrame<T extends object, U extends object>({
   );
   const draggable = layout?.isDraggable === false ? null : target;
   const resizable =
-    controls?.showResizeHandles && layout?.isResizable !== false
+    !collapsed && controls?.showResizeHandles && layout?.isResizable !== false
       ? target
       : null;
   const active =
@@ -75,6 +80,7 @@ export function CardFrame<T extends object, U extends object>({
       )}
       data-board-active={active?.mode}
       data-board-card={nested ? undefined : layout?.i}
+      data-board-collapsed={collapsed ? '' : undefined}
       data-board-group={!nested && layout?.children ? layout.i : undefined}
       data-board-styleless={styleless ? '' : undefined}
       style={
@@ -95,13 +101,22 @@ export function CardFrame<T extends object, U extends object>({
           <BoardDragHandle className={css.defaultHandle} />
         )}
         <GridCardContext.Provider value={{ id: layout?.i, ownsTitle }}>
+          {groupControls?.collapsible && groupHeader == null && (
+            <button
+              aria-expanded={!collapsed}
+              aria-label={`${collapsed ? 'Развернуть' : 'Свернуть'} группу «${groupName}»`}
+              className={css.groupToggle}
+              onClick={groupControls.toggle}
+              type="button"
+            />
+          )}
           {groupHeader ??
             (!inheritedTitle && title != null && typeof title !== 'boolean' && (
               <div className={css.title} data-board-title="">
                 {title}
               </div>
             ))}
-          {content}
+          {!collapsed && content}
         </GridCardContext.Provider>
       </DraggableCard.Provider>
       {resizable &&

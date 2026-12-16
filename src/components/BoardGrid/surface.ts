@@ -1,6 +1,8 @@
+import type { RowProjection } from './displayRows.js';
 import type { BoardDropEvent, BoardEvents, DropConfig } from './events.js';
 import type { LayoutInput, LayoutItem } from './types.js';
 import { sameGridOptions, type useGridOptions } from './useGridOptions.js';
+import { type GroupCollapse, sameCollapse } from './useGroupCollapse.js';
 
 export type GroupPreview<T extends object> = {
   layouts: LayoutItem<T>[];
@@ -9,6 +11,8 @@ export type GroupPreview<T extends object> = {
 
 export type Board<T extends object> = {
   autoGrowGroups: boolean;
+  autoGrowGroupsOnResize: boolean;
+  collapse?: GroupCollapse;
   growth?: GroupPreview<T>;
   setGrowth: (preview?: GroupPreview<T>) => void;
   autoPlaceOnDrop: boolean;
@@ -28,6 +32,7 @@ export type Board<T extends object> = {
 
 export type Surface<T extends object> = {
   board: Board<T>;
+  projection?: RowProjection<T>;
   path: readonly string[];
   items: LayoutItem<T>[];
   cols: number;
@@ -89,6 +94,9 @@ export function compatibleSurface<T extends object>(
     previous.board.transformScale === grid.board.transformScale &&
     previous.board.layoutKey === grid.board.layoutKey &&
     previous.board.autoGrowGroups === grid.board.autoGrowGroups &&
+    previous.board.autoGrowGroupsOnResize ===
+      grid.board.autoGrowGroupsOnResize &&
+    sameCollapse(previous.board.collapse, grid.board.collapse) &&
     previous.board.showResizeHandles === grid.board.showResizeHandles &&
     previous.board.transferGroup === grid.board.transferGroup &&
     previous.cols === grid.cols &&

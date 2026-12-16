@@ -7,7 +7,7 @@ import {
 } from './layout.js';
 import { type Surface, sameGeometry } from './surface.js';
 import { growGroupForMove } from './transfer.js';
-import type { LayoutItem } from './types.js';
+import type { LayoutItem, ResizeHandle } from './types.js';
 
 export type ProjectedChange<T extends object> = LayoutChange<T> & {
   grown?: LayoutItem<T>[];
@@ -21,11 +21,10 @@ export function tryGroupGrowth<T extends object>(
   dx: number,
   dy: number,
   local: LayoutChange<T>,
+  handle?: ResizeHandle,
 ): ProjectedChange<T> {
   const card = items[index];
   if (
-    !board.autoGrowGroups ||
-    !path.length ||
     rows === undefined ||
     card.isBounded ||
     (local.items !== items && card.y + dy + card.h <= rows)
@@ -33,15 +32,23 @@ export function tryGroupGrowth<T extends object>(
     return local;
 
   const options = { ...board.options, cols, keepGroupTargets: true };
-  const trial = calculateLayout(items, index, dx, dy, {
-    ...options,
-    boundedRows: rows,
-    // Call application hooks with the final group dimensions.
-    compactor: undefined,
-    compactType: getCompactType(options),
-    constrainPosition: undefined,
-    rows: undefined,
-  });
+  const trial = calculateLayout(
+    items,
+    index,
+    dx,
+    dy,
+    {
+      ...options,
+      boundedRows: rows,
+      // Call application hooks with the final group dimensions.
+      compactor: undefined,
+      compactType: getCompactType(options),
+      constrainPosition: undefined,
+      constrainSize: undefined,
+      rows: undefined,
+    },
+    handle,
+  );
   if (trial.items === items || countRows(trial.items) <= rows) {
     // Accumulate keyboard presses past the edge until snapping actually
     // requests a new row. A rejected growth still uses the local limit.
@@ -55,7 +62,7 @@ export function tryGroupGrowth<T extends object>(
       return { ...local, dy: trial.dy };
     return local;
   }
-  // A position rule can change the required height or the collision chain.
+  // A constraint can change the required height or the collision chain.
   // Replan once with the corrected children. A rule that keeps changing
   // with the group size cannot yield a stable preview.
   let children = trial.items;
@@ -64,12 +71,22 @@ export function tryGroupGrowth<T extends object>(
     if (!grown) return local;
     const group = itemAt(grown, path.slice(0, -1), path[path.length - 1]);
     if (!group?.children) return local;
-    if (options.constrainPosition || options.compactor) {
-      const checked = calculateLayout(items, index, dx, dy, {
-        ...options,
-        cols: group.w,
-        rows: group.h,
-      });
+    if (
+      (handle ? options.constrainSize : options.constrainPosition) ||
+      options.compactor
+    ) {
+      const checked = calculateLayout(
+        items,
+        index,
+        dx,
+        dy,
+        {
+          ...options,
+          cols: group.w,
+          rows: group.h,
+        },
+        handle,
+      );
       // A veto or packing back into the original rows needs no expansion.
       if (countRows(checked.items) <= rows) return local;
       if (!sameGeometry(checked.items, group.children)) {

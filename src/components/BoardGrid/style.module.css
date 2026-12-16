@@ -386,6 +386,62 @@
   height: min(24px, 19%);
 }
 
+.groupToggle {
+  position: absolute;
+  top: min(4px, 4%);
+  left: min(18px, 100% / 6);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: min(24px, 25%);
+  height: min(24px, 19%);
+  padding: 0;
+  color: inherit;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+}
+
+.groupToggle::before {
+  box-sizing: border-box;
+  width: min(8px, 65%);
+  aspect-ratio: 1;
+  content: "";
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  rotate: 45deg;
+}
+
+.groupToggle[aria-expanded="false"]::before {
+  rotate: -45deg;
+}
+
+:where(.styled) > .groupToggle:is(:hover, :focus-visible) {
+  color: var(--board-card-resize-color, #385bf6);
+  background: #385bf614;
+  border-radius: 5px;
+}
+
+.boardCard[data-board-group] > .groupToggle + .title {
+  padding-inline-start: min(46px, 42%);
+}
+
+.boardGrid .boardCard[data-board-collapsed] {
+  --header-height: min(32px, 100cqh);
+  justify-content: center;
+}
+
+.boardGrid .styled[data-board-collapsed] > .title {
+  align-content: center;
+  font-size: min(1em, 65cqh);
+}
+
+.boardCard[data-board-collapsed] > :is(.groupToggle, .defaultHandle) {
+  top: 50%;
+  height: min(24px, 90%);
+  translate: 0 -50%;
+}
+
 /* Keep a pixel of clearance at small sizes. Fractional edges can otherwise
    intercept the adjacent cell's resize button after browser hit testing. */
 .boardCard[data-board-group] > .resize {
@@ -407,12 +463,18 @@
   container-type: size;
 }
 
-/* Nested groups must fit their controls within both dimensions. */
+/* Nested grids keep their original cell size when a child group collapses. */
 .boardCard > .boardGridOuter > .boardGrid {
   --gap-limit-x: calc(100cqw / var(--board-columns) - 24px);
-  --gap-limit-y: calc(100cqh / var(--board-rows) - 24px);
+  --gap-limit-y: calc(100cqh / var(--board-parent-rows) - 24px);
+  height: calc(
+    (100% + var(--cell-row-gap)) *
+    var(--board-rows) /
+    var(--board-parent-rows) -
+    var(--cell-row-gap)
+  );
 }
-.boardCard:has(> .defaultHandle) > .boardGridOuter {
+.boardCard:has(> .defaultHandle, > .groupToggle) > .boardGridOuter {
   --header-space: var(--header-height);
 }
 .boardCard:has(> .resize) > .boardGridOuter {

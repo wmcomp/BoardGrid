@@ -66,9 +66,11 @@ export function useDashboardState(
     [compact, items],
   );
   const [dialog, openDialog] = useState<Dialog>();
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const gap = compact ? compactGap : desktopGap;
   const { canvas, scrollTarget } = useCardFocus(
     layouts,
+    collapsedGroups,
     gap,
     grid.virtualize,
     typeof dialog === 'object' ? dialog.cardId : undefined,
@@ -132,6 +134,7 @@ export function useDashboardState(
     baseline.current = initial;
     setStorageStatus('missing');
     setSaveFailed(false);
+    setCollapsedGroups([]);
     change({ reset: initial });
     closeDialog();
     return 'success';
@@ -154,7 +157,16 @@ export function useDashboardState(
 
   function commitLayout(next: Card[], scrollTo?: string) {
     const updated = saveLayout(items, next);
-    if (updated !== items) commit({ ...current, items: updated }, scrollTo);
+    if (updated === items) return;
+    // A menu transfer should reveal the moved widget before restoring focus.
+    if (scrollTo && collapsedGroups.length) {
+      const target = next.find((item) =>
+        item.children?.some((child) => child.i === scrollTo),
+      );
+      if (target && collapsedGroups.includes(target.i))
+        setCollapsedGroups(collapsedGroups.filter((id) => id !== target.i));
+    }
+    commit({ ...current, items: updated }, scrollTo);
   }
 
   function add(kind: Kind, original?: Card) {
@@ -184,6 +196,7 @@ export function useDashboardState(
     canUndo: past.length > 0,
     canvas,
     closeDialog,
+    collapsedGroups,
     cols: compact ? compactCols : desktopCols,
     commit,
     commitLayout,
@@ -199,6 +212,7 @@ export function useDashboardState(
     redo: () => change('redo'),
     save,
     saveFailed,
+    setCollapsedGroups,
     setPeriod: (days: Period) => change({ ...current, days }),
     undo: () => change('undo'),
   };

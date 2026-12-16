@@ -9,7 +9,7 @@ export const defaultSettings = {
   overscan: 1,
   preventCollision: false,
   readOnly: false,
-  resizable: false,
+  resizable: true,
   verticalCompact: false,
   virtualize: true,
 };

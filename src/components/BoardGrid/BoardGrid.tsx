@@ -5,15 +5,18 @@ import { createLayout } from './layout.js';
 import type { BoardGridProps } from './props.js';
 import type { GroupPreview } from './surface.js';
 import { useGridOptions } from './useGridOptions.js';
+import { useGroupCollapse } from './useGroupCollapse.js';
 
 export function BoardGrid<T extends object = PropsWithChildren>(
   props: BoardGridProps<T>,
 ) {
   const {
     autoGrowGroups = false,
+    autoGrowGroupsOnResize = false,
     autoPlaceOnDrop = false,
     canDrop,
     className,
+    collapsedGroupHeight,
     containerRef,
     layouts = emptyLayouts,
     gap = 0,
@@ -41,7 +44,9 @@ export function BoardGrid<T extends object = PropsWithChildren>(
   if (
     intervals.length !== 2 ||
     intervals.some((value) => !Number.isFinite(value) || value < 0) ||
-    (rowHeight !== undefined && (!Number.isFinite(rowHeight) || rowHeight <= 0))
+    [rowHeight, collapsedGroupHeight].some(
+      (value) => value !== undefined && (!Number.isFinite(value) || value <= 0),
+    )
   ) {
     throw new RangeError('Invalid grid gap or row height');
   }
@@ -54,10 +59,13 @@ export function BoardGrid<T extends object = PropsWithChildren>(
     [layouts, options],
   );
   const [growth, setGrowth] = useState<GroupPreview<T>>();
+  const collapse = useGroupCollapse(props);
   const board = {
     autoGrowGroups,
+    autoGrowGroupsOnResize,
     autoPlaceOnDrop,
     canDrop,
+    collapse,
     dropConfig,
     events: props,
     growth,

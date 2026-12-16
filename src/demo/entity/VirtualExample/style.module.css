@@ -173,7 +173,28 @@
   right: 10px;
 }
 
-.viewport :is([data-board-drag], [data-resize]) {
+.viewport [data-board-collapsed] > [data-board-drag] {
+  top: 50%;
+}
+
+.viewport [data-board-card] > [data-resize] {
+  opacity: 0.75;
+}
+
+.viewport [data-board-group] > [data-resize="s"] {
+  width: 64px;
+  height: 18px;
+}
+
+.viewport [data-board-group] > [data-resize="s"][aria-pressed="false"]::before {
+  width: 32px;
+  height: 3px;
+  background: currentColor;
+  border: 0;
+  border-radius: 2px;
+}
+
+.viewport :is([data-board-drag], [data-resize], [aria-expanded]) {
   scroll-margin-top: var(--toolbar-height, 40px);
 }
 

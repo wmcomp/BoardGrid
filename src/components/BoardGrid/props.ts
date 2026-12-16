@@ -17,6 +17,12 @@ import type { LayoutInput, LayoutItem, ResizeHandle } from './types.js';
 export type PositionStrategy<T extends object = PropsWithChildren> =
   'absolute' | 'transform' | ((item: LayoutItem<T>) => CSSProperties);
 
+export type GroupHeaderControls = {
+  collapsible: boolean;
+  collapsed: boolean;
+  toggle: () => void;
+};
+
 export type Presentation<T extends object> = PropsWithChildren<{
   customHandle?: boolean;
   /** Accessible item name for move and resize buttons. Blank names fall back to the ID. */
@@ -29,7 +35,10 @@ export type Presentation<T extends object> = PropsWithChildren<{
   group?: string;
   positionStrategy?: PositionStrategy<T>;
   renderResizeHandle?: (handle: ResizeHandle, item: LayoutItem<T>) => ReactNode;
-  renderGroupHeader?: (item: LayoutItem<T>) => ReactNode;
+  renderGroupHeader?: (
+    item: LayoutItem<T>,
+    controls: GroupHeaderControls,
+  ) => ReactNode;
   renderItem?: (item: LayoutItem<T>) => ReactNode;
   rowHeight?: number;
   styleless?: boolean;
@@ -50,9 +59,18 @@ export type BoardGridProps<T extends object = PropsWithChildren> =
     GridOptions & {
       /** Expand groups vertically when moving a child needs additional rows. */
       autoGrowGroups?: boolean;
+      /** Allow a child resize to grow the group and displace neighboring rows. */
+      autoGrowGroupsOnResize?: boolean;
       autoPlaceOnDrop?: boolean;
       /** Validate the receiving board before showing or committing a transfer. */
       canDrop?: (next: LayoutItem<T>[]) => boolean;
+      /** Allow group headers to hide their contents without editing the layout. */
+      collapsibleGroups?: boolean;
+      /** Cap collapsed root groups in pixels when rowHeight is set. */
+      collapsedGroupHeight?: number;
+      /** Controlled IDs of collapsed groups on the root grid. */
+      collapsedGroups?: readonly string[];
+      onCollapsedGroupsChange?: (ids: string[]) => void;
       className?: string;
       containerRef?: Ref<HTMLDivElement>;
       dropConfig?: DropConfig<T>;
@@ -86,7 +104,9 @@ export type CardFrameProps<
   T extends object,
   U extends object,
 > = CardProps<T> & {
+  groupControls?: GroupHeaderControls;
   itemLabel?: string;
+  position?: LayoutItem<T>;
   renderResizeHandle?: Presentation<T>['renderResizeHandle'];
   local?: LayoutItem<U>;
 };

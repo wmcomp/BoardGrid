@@ -123,16 +123,16 @@ test('cancelling virtual grid settings discards the draft and keeps the defaults
   draft.click('Отмена');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(count()).toBe(mounted);
-  expect(port.querySelector('[data-resize]')).toBeNull();
+  expect(port.querySelector('[data-resize]')).toBeInTheDocument();
 
   const settings = openSettings();
   expect(settings.checkbox('Виртуализация')).toBeChecked();
+  expect(settings.checkbox('Изменение размера')).toBeChecked();
   expect(settings.overscan).toHaveValue(1);
   for (const name of [
     'Вертикальное схлопывание',
     'Авторазмещение при переносе',
     'Автоматически увеличивать высоту групп',
-    'Изменение размера',
     'Запретить пересечения',
     'Только просмотр',
   ]) {
@@ -174,15 +174,13 @@ test('overscan and read-only mode preserve edits until the example is reset with
   expect(write).not.toHaveBeenCalled();
 });
 
-test('Tab across read-only metrics does not mount offscreen groups or delay native navigation', () => {
+test('Tab across read-only metrics reaches the next group toggle without mounting distant groups', () => {
   const { count, port } = renderExample();
   const draft = openSettings();
   fireEvent.click(draft.checkbox('Только просмотр'));
   draft.click('Применить');
-  const grid = port.querySelector<HTMLElement>('[data-board-grid]');
-  if (!grid) throw new Error('Missing grid');
-  const rect = grid.getBoundingClientRect();
-  rs.spyOn(grid, 'getClientRects').mockReturnValue(
+  const rect = port.getBoundingClientRect();
+  rs.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(
     Object.assign([rect], { item: () => rect }),
   );
   const before = screen.getByRole('button', { name: 'В конец' });
@@ -190,6 +188,46 @@ test('Tab across read-only metrics does not mount offscreen groups or delay nati
   const mounted = count();
   expect(fireEvent.keyDown(before, { key: 'Tab' })).toBe(true);
   expect(count()).toBe(mounted);
+
+  const buttons = within(port).getAllByRole('button', {
+    name: /^Свернуть группу/,
+  });
+  buttons[0].focus();
+  expect(fireEvent.keyDown(buttons[0], { key: 'Tab' })).toBe(true);
+  expect(count()).toBe(mounted);
+
+  const last = buttons[buttons.length - 1];
+  last.focus();
+  expect(fireEvent.keyDown(last, { key: 'Tab' })).toBe(true);
+  expect(count()).toBe(mounted + 10);
+  fireEvent.keyUp(last, { key: 'Tab' });
+  expect(count()).toBe(mounted);
+});
+
+test('virtual group jumps account for collapsed rows and reset expands them', () => {
+  const { port, write } = renderExample();
+  const button = (name: string) => screen.getByRole('button', { name });
+  const settings = openSettings();
+  fireEvent.click(settings.checkbox('Только просмотр'));
+  settings.click('Применить');
+  fireEvent.click(button('Свернуть группу «Группа 1»'));
+  fireEvent.click(button('Перейти'));
+  fireEvent.scroll(port);
+  // One 67px header and 48 full groups precede group 50.
+  expect(port.scrollTop).toBeCloseTo(67 + gap + 48 * 2 * (rowHeight + gap));
+  expect(screen.getByRole('heading', { name: 'Группа 50' })).toBeVisible();
+  fireEvent.click(button('В начало'));
+  fireEvent.scroll(port);
+  expect(button('Развернуть группу «Группа 1»')).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  fireEvent.click(button('Сбросить пример'));
+  expect(button('Свернуть группу «Группа 1»')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  );
+  expect(write).not.toHaveBeenCalled();
 });
 
 test('virtualized groups mount on demand, retain edits through scrolling, and reset without saving', async () => {

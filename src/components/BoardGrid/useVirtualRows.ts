@@ -1,8 +1,9 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import { defaultOverscan } from './constant.js';
+import type { RowProjection } from './displayRows.js';
 import { rowStep } from './measures.js';
 import type { Presentation } from './props.js';
-import type { GridBox, LayoutItem } from './types.js';
+import type { LayoutItem } from './types.js';
 import { useVirtualFocus } from './useVirtualFocus.js';
 
 export function useVirtualRows<T extends object>(
@@ -15,6 +16,7 @@ export function useVirtualRows<T extends object>(
     activeId,
     canTab,
     items,
+    projection,
   }: {
     virtualize: Presentation<T>['virtualize'];
     rows: number;
@@ -23,6 +25,7 @@ export function useVirtualRows<T extends object>(
     activeId?: string;
     canTab: (item: LayoutItem<T>) => boolean;
     items: LayoutItem<T>[];
+    projection?: RowProjection<T>;
   },
 ) {
   const enabled = !!ref && !!virtualize;
@@ -70,7 +73,7 @@ export function useVirtualRows<T extends object>(
       if (!rect.height) return;
       const step = rowStep(
         rect.height,
-        rows,
+        projection?.offset(rows) ?? rows,
         gap,
         scale,
         gap ? view.getComputedStyle(grid) : undefined,
@@ -106,10 +109,14 @@ export function useVirtualRows<T extends object>(
         }
         if (outOfFlow && !containingBlock) break;
       }
-      const first = Math.floor((top - rect.top) / step);
+      const rowAt = (position: number) => {
+        const offset = (position - rect.top) / step;
+        return projection?.rowAt(offset) ?? offset;
+      };
+      const first = Math.floor(rowAt(top));
       // A scrolled panel can be entirely outside its own ancestor. There
       // is no window to overscan, including for groups spanning both edges.
-      const end = bottom > top ? Math.ceil((bottom - rect.top) / step) : first;
+      const end = bottom > top ? Math.ceil(rowAt(bottom)) : first;
       setRange((old) =>
         old?.first === first && old.end === end ? old : { end, first },
       );
@@ -156,10 +163,13 @@ export function useVirtualRows<T extends object>(
       view.removeEventListener('scroll', scroll, true);
       view.removeEventListener('resize', measure);
     };
-  }, [enabled, ref, rows, gap, scale]);
+  }, [enabled, ref, rows, gap, scale, projection]);
 
   const edge = (row: number) => Math.max(0, Math.min(rows - 1, row));
   const { first, end } = range ?? { end: 1, first: 0 };
+  // Map the two window boundaries once, without cloning every offscreen item.
+  const start = projection?.layoutRow(first - overscan) ?? first - overscan;
+  const stop = projection?.layoutRow(end + overscan) ?? end + overscan;
   return {
     edges: enabled
       ? {
@@ -171,12 +181,12 @@ export function useVirtualRows<T extends object>(
       : null,
     visible:
       enabled && range
-        ? (item: GridBox) =>
+        ? (item: LayoutItem<T>) =>
             item.i === activeId ||
             pinned(item.i) ||
             (first < end &&
-              item.y < end + overscan &&
-              item.y + item.h > first - overscan)
+              item.y < stop &&
+              item.y + (projection?.height(item) ?? item.h) > start)
         : null,
   };
 }

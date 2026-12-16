@@ -286,6 +286,34 @@ test('removing the group title keeps all nested pointer targets distinct', async
   await checkTargets(page, 18);
 });
 
+test('the default group toggle stays reachable beside move and resize handles', async (t) => {
+  const page = await openGrid(
+    t,
+    {
+      collapsedGroups: ['closed'],
+      cols: 2,
+      gap: 12,
+      layouts: [
+        { children: [], h: 3, i: 'open', title: 'A' },
+        { children: [], h: 3, i: 'closed', title: 'B' },
+        { i: 'next', static: true, x: 0, y: 3 },
+      ],
+      onCollapsedGroupsChange() {},
+      positionStrategy: 'transform',
+      rowHeight: 50,
+      rows: 4,
+    },
+    300,
+  );
+  await checkTargets(page, 12);
+  const group = page.locator('[data-board-group="closed"]');
+  assert.equal((await group.boundingBox())?.height, 50);
+  assert.equal(
+    (await page.locator('[data-board-card="next"]').boundingBox())?.y,
+    186,
+  );
+});
+
 for (const [mode, buttons] of [
   ['editable', 18],
   ['static', 9],

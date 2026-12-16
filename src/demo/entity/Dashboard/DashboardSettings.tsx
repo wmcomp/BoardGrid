@@ -9,6 +9,7 @@ export function DashboardSettings() {
     commit,
     current,
     config: { initial },
+    setCollapsedGroups,
   } = useDashboard();
   return (
     <>
@@ -20,6 +21,7 @@ export function DashboardSettings() {
       <div className="settings">
         <button
           onClick={() => {
+            setCollapsedGroups([]);
             if (sameDashboard(current, initial)) closeDialog();
             else commit(initial);
           }}

@@ -167,7 +167,7 @@ test('nested moves grow each enclosing grid but keep the original bounds for blo
   ]);
 });
 
-test('bounded children, resize gestures and successful swaps never trigger growth', () => {
+test('growth on move leaves bounded children, resize gestures and successful swaps alone', () => {
   const onChange = rs.fn();
   const board = (children: LayoutItem[]) => (
     <BoardGrid
@@ -198,6 +198,73 @@ test('bounded children, resize gestures and successful swaps never trigger growt
       ],
     },
     below,
+  ]);
+});
+
+test('a child resize can grow a full group and commit the displacement as one edit', () => {
+  const onChange = rs.fn();
+  const onResizeStop = rs.fn();
+  render(
+    <BoardGrid
+      autoGrowGroupsOnResize
+      cols={3}
+      layouts={layouts}
+      onChange={onChange}
+      onResizeStop={onResizeStop}
+    />,
+  );
+  const button = screen.getByRole('button', {
+    name: 'Изменить размер a снизу',
+  });
+  press(button, 'Enter', 'ArrowDown');
+  expect(frame('a')).toHaveStyle({ '--board-card-height': '2' });
+  expect(frame('group')).toHaveStyle({ '--board-card-height': '3' });
+  expect(frame('below')).toHaveStyle({ '--board-card-position-y': '3' });
+  expect(onChange).not.toHaveBeenCalled();
+  press(button, 'ArrowUp');
+  check(false);
+  press(button, 'ArrowDown', 'Escape');
+  check(false);
+  expect(onChange).not.toHaveBeenCalled();
+  press(button, 'Enter', 'ArrowDown', 'Enter');
+  const result = [
+    { ...group, children: [{ ...card, h: 2 }, pin, { ...bar, y: 2 }], h: 3 },
+    { ...below, y: 3 },
+    side,
+  ];
+  expect(onChange).toHaveBeenCalledExactlyOnceWith(result);
+  expect(onResizeStop).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      cancelled: false,
+      layouts: result,
+      path: ['group'],
+    }),
+  );
+});
+
+test('resizing past the bottom respects child constraints and the board height', () => {
+  const onChange = rs.fn();
+  const props = { autoGrowGroupsOnResize: true, cols: 3, layouts, onChange };
+  const { rerender } = render(<BoardGrid {...props} rows={3} />);
+  const button = screen.getByRole('button', {
+    name: 'Изменить размер bar снизу',
+  });
+  press(button, 'Enter', 'ArrowDown', 'Enter');
+  expect(onChange).not.toHaveBeenCalled();
+  rerender(
+    <BoardGrid
+      {...props}
+      constrainSize={(size, { item }) => (item.i === 'bar' ? null : size)}
+    />,
+  );
+  press(button, 'Enter', 'ArrowDown', 'Enter');
+  expect(onChange).not.toHaveBeenCalled();
+  rerender(<BoardGrid {...props} rows={4} />);
+  press(button, 'Enter', 'ArrowDown', 'Enter');
+  expect(onChange).toHaveBeenCalledExactlyOnceWith([
+    { ...group, children: [card, pin, { ...bar, h: 2 }], h: 3 },
+    { ...below, y: 3 },
+    side,
   ]);
 });
 

@@ -1,6 +1,7 @@
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { autoScroll } from './autoScroll.js';
 import { clickTolerance } from './constant.js';
+import { projectRows } from './displayRows.js';
 import { itemAt } from './events.js';
 import { beginGesture, type GestureState } from './gesture.js';
 import { countRows, getCompactType } from './layout.js';
@@ -39,7 +40,7 @@ export function startPointer<T extends object>(
   handle?: ResizeHandle,
 ) {
   const { grid } = state;
-  const { board, items, rows, path } = grid;
+  const { board, items, rows, path, projection } = grid;
   const packing = getCompactType(board.options);
   const packedAxis = packing === 'horizontal' ? 'x' : 'y';
   const index = items.findIndex((card) => card.i === id);
@@ -57,7 +58,11 @@ export function startPointer<T extends object>(
   const { rect } = cells;
   if (!cells.unitX || !cells.unitY) return;
   const columnsMoved = cellOffset(clientX - rect.left, cells.unitX);
-  const rowsMoved = cellOffset(clientY - rect.top, cells.unitY);
+  const rowPosition = (y: number) =>
+    projection && projection.span < 1
+      ? projection.rowAt(y / cells.unitY) * cells.unitY
+      : y;
+  const rowsMoved = cellOffset(rowPosition(clientY - rect.top), cells.unitY);
   event.stopPropagation();
   currentTarget.setPointerCapture?.(pointerId);
   // Pointer capture can generate a click even after a drag or cancellation.
@@ -144,6 +149,11 @@ export function startPointer<T extends object>(
         cells = measures(element, {
           ...grid,
           items: display,
+          projection: projectRows(
+            display,
+            board.collapse?.groups(path),
+            projection?.span,
+          ),
           rows: reservedRows,
         });
       }
@@ -209,7 +219,11 @@ export function startPointer<T extends object>(
       pointer.clientX - origin.left + shiftX,
       cells.unitX,
     );
-    const dy = rowsMoved(pointer.clientY - origin.top + shiftY, cells.unitY);
+    const displayed = rowsMoved(
+      rowPosition(pointer.clientY - origin.top + shiftY),
+      cells.unitY,
+    );
+    const dy = projection?.layoutDelta(item, displayed, handle) ?? displayed;
     const changed = lastDx !== dx || lastDy !== dy || changedGrid;
     if (!changed && !destination) {
       // Show the same directions as keyboard mode as soon as the pointer
@@ -259,7 +273,10 @@ export function startPointer<T extends object>(
         // Snapping can displace a packed group half a cell before the pointer
         // reaches it. Keep that preview until the pointer enters or moves away.
         const x = Math.round((pointer.clientX - origin.left) / cells.unitX);
-        const y = Math.round((pointer.clientY - origin.top) / cells.unitY);
+        const row = Math.round(
+          rowPosition(pointer.clientY - origin.top) / cells.unitY,
+        );
+        const y = projection?.layoutRow(row) ?? row;
         if (
           previous.items.some(
             (group, i) =>

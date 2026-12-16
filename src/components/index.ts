@@ -15,6 +15,8 @@ export {
   type DropContext,
   type GridBox,
   type GridOptions,
+  type GroupHeaderControls,
+  getDisplayRow,
   type LayoutInput,
   type LayoutItem,
   type LayoutPolicy,

@@ -10,6 +10,7 @@ export { group, newId, positionHints, widget } from './cards';
 export {
   catalog,
   compactCols,
+  dashboardRowHeight,
   desktopCols,
   kinds,
   maxNameLength,

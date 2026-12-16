@@ -4,7 +4,6 @@ import { type ProjectedChange, tryGroupGrowth } from './groupMove.js';
 import {
   calculateLayout,
   getCompactType,
-  type LayoutChange,
   sharesColumns,
   sharesRows,
 } from './layout.js';
@@ -65,7 +64,7 @@ export function beginGesture<T extends object>(
   function project(
     dx: number,
     dy: number,
-    previousResize?: LayoutChange<T>,
+    previousResize?: ProjectedChange<T>,
   ): ProjectedChange<T> {
     const options = state.grid.board.options;
     const local = calculateLayout(
@@ -75,18 +74,24 @@ export function beginGesture<T extends object>(
       dy,
       { ...options, cols, keepGroupTargets: true, rows },
       handle,
-      options === board.options ? previousResize : undefined,
+      options === board.options && !previousResize?.grown
+        ? previousResize
+        : undefined,
     );
+    const canGrow = handle
+      ? board.autoGrowGroupsOnResize
+      : board.autoGrowGroups;
     const change =
-      handle || !board.autoGrowGroups || !path.length
-        ? local
-        : tryGroupGrowth(
+      canGrow && path.length
+        ? tryGroupGrowth(
             { ...grid, board: state.grid.board },
             index,
             dx,
             dy,
             local,
-          );
+            handle,
+          )
+        : local;
     const next = change.items;
     if (
       handle ||

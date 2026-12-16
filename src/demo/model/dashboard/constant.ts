@@ -33,6 +33,7 @@ export const periods = [7, 30, 90] as const;
 export const historyLimit = 50;
 export const compactCols = 2;
 export const desktopCols = 12;
+export const dashboardRowHeight = 67;
 export const groupSize = { h: 5, minH: 3, minW: 4, w: 6 };
 export const widgetSizes = {
   chart: { h: 4, minH: 3, minW: 4, w: 5 },

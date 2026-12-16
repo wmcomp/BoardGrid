@@ -74,7 +74,9 @@ export function VirtualSettings({
                       description={
                         key === 'autoPlaceOnDrop'
                           ? 'Разрешить перенос между группами. Сетка найдёт место и при необходимости увеличит группу.'
-                          : description
+                          : key === 'resizable'
+                            ? 'Разрешить менять размер карточек и групп. При увеличении карточки группа добавит нужные строки.'
+                            : description
                       }
                       disabled={draft.readOnly && key !== 'verticalCompact'}
                       key={key}

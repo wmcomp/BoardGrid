@@ -5,11 +5,13 @@ import { CardSettings } from './CardSettings';
 import { useDashboard } from './context';
 import { DashboardSettings } from './DashboardSettings';
 import { GridSettings } from './GridSettings';
+import { inTabOrder } from './useCardFocus';
 
 export function DashboardDialogs() {
   const {
     add,
     addGroup,
+    collapsedGroups,
     current: { items, grid },
     dialog,
     layouts,
@@ -30,7 +32,7 @@ export function DashboardDialogs() {
     if (grid.virtualize && actions[0]?.dataset.cardAction !== '') return;
 
     // Deletion or ungrouping leaves the next control in the old Tab position.
-    const cards = items.flatMap((item) => [item, ...(item.children ?? [])]);
+    const cards = inTabOrder(items, collapsedGroups);
     const index = cards.findIndex((item) => item.i === dialog.cardId);
     return actions[index] ?? actions[actions.length - 1];
   }

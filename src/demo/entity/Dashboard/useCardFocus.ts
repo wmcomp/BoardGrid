@@ -1,13 +1,18 @@
 import { useEffect, useRef } from 'react';
+import { getDisplayRow } from '../../../components/BoardGrid';
 import type { Card } from '../../model/dashboard';
 import { rowHeight } from './constant';
 
-function inTabOrder(items: Card[]) {
-  return items.flatMap((card) => [card, ...(card.children ?? [])]);
+export function inTabOrder(items: Card[], collapsedGroups: readonly string[]) {
+  const collapsed = new Set(collapsedGroups);
+  return items.flatMap((card) =>
+    card.children && !collapsed.has(card.i) ? [card, ...card.children] : card,
+  );
 }
 
 export function useCardFocus(
   layouts: Card[],
+  collapsedGroups: readonly string[],
   gap: number,
   virtualize: boolean,
   editedId?: string,
@@ -21,7 +26,9 @@ export function useCardFocus(
       // While the dialog is open the original widget can leave the window.
       opener.current = {
         id: editedId,
-        index: inTabOrder(layouts).findIndex((card) => card.i === editedId),
+        index: inTabOrder(layouts, collapsedGroups).findIndex(
+          (card) => card.i === editedId,
+        ),
       };
       return;
     }
@@ -30,7 +37,7 @@ export function useCardFocus(
     const previous = opener.current;
     opener.current = undefined;
     if (!id && previous) {
-      const cards = inTabOrder(layouts);
+      const cards = inTabOrder(layouts, collapsedGroups);
       // Deletion and ungrouping keep the old Tab position in the full layout.
       id = cards.some((card) => card.i === previous.id)
         ? previous.id
@@ -65,11 +72,12 @@ export function useCardFocus(
       if (document.activeElement !== active || focus()) observer.disconnect();
     });
     observer.observe(root, { childList: true, subtree: true });
+    const row = getDisplayRow(layouts, collapsedGroups, owner.y);
     window.scrollBy({
-      top: root.getBoundingClientRect().top + owner.y * (rowHeight + gap) - gap,
+      top: root.getBoundingClientRect().top + row * (rowHeight + gap) - gap,
     });
     return () => observer.disconnect();
-  }, [editedId, gap, layouts, virtualize]);
+  }, [collapsedGroups, editedId, gap, layouts, virtualize]);
 
   return { canvas, scrollTarget };
 }

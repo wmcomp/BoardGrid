@@ -1,10 +1,17 @@
-import { createLayout, type LayoutItem } from '../../../components/BoardGrid';
+import {
+  createLayout,
+  getDisplayRow,
+  type LayoutItem,
+} from '../../../components/BoardGrid';
+import { dashboardRowHeight } from '../dashboard';
 import {
   columns,
   type defaultSettings,
+  gap,
   groupCount,
   kinds,
   metrics,
+  rowHeight,
 } from './constant';
 
 export type Settings = typeof defaultSettings;
@@ -59,7 +66,7 @@ export function initialLayouts(): Layouts {
       })),
       h: rows,
       i: `group-${index + 1}`,
-      resizeHandles: ['se'],
+      resizeHandles: ['s', 'se'],
       title: `Группа ${index + 1}`,
       w: cols,
       x: 0,
@@ -76,7 +83,9 @@ export function configuredLayouts(
   settings: Settings,
 ): Layouts {
   const { autoGrowGroups, autoPlaceOnDrop, resizable } = settings;
-  const bounded = !autoGrowGroups && !autoPlaceOnDrop;
+  // Growing a card in a full group can push its siblings into a new row,
+  // then displace all groups below it. canDrop controls cross-group moves.
+  const bounded = !autoGrowGroups && !autoPlaceOnDrop && !resizable;
   const configure = (items: LayoutItem<Metric>[]) =>
     items.map((group) => ({
       ...group,
@@ -84,8 +93,7 @@ export function configuredLayouts(
         ...card,
         isBounded: bounded,
       })),
-      // The full column of groups needs room for a displacement chain.
-      isBounded: bounded && !resizable,
+      isBounded: bounded,
     }));
   return {
     desktop: configure(layouts.desktop),
@@ -98,12 +106,19 @@ export function groupRow(
   variant: Variant,
   number: number,
   verticalCompact: boolean,
+  collapsedGroups: readonly string[],
 ) {
   const items = layouts[variant];
   const visible = verticalCompact
     ? createLayout(items, { cols: columns[variant], verticalCompact })
     : items;
-  return visible.find((item) => item.i === `group-${number}`)?.y;
+  const group = visible.find((item) => item.i === `group-${number}`);
+  if (group)
+    return getDisplayRow(visible, collapsedGroups, group.y, {
+      collapsedGroupHeight: dashboardRowHeight,
+      gap,
+      rowHeight,
+    });
 }
 
 export function label({ payload, title }: LayoutItem<Metric>) {

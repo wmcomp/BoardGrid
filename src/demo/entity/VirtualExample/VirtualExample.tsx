@@ -4,6 +4,7 @@ import { ResponsiveBoardGrid } from '../../../components/ResponsiveBoardGrid';
 import { GroupHeader } from '../../components/GroupHeader';
 import { Icon } from '../../components/Icon';
 import { VirtualMetric } from '../../components/VirtualMetric';
+import { dashboardRowHeight } from '../../model/dashboard';
 import {
   breakpoints,
   columns,
@@ -32,6 +33,7 @@ export function VirtualExample({
     useVirtualScroll();
   const jumpForm = useRef<HTMLFormElement>(null);
   const [layouts, setLayouts] = useState(initialLayouts);
+  const [collapsedGroups, setCollapsedGroups] = useState<string[]>([]);
   const [settings, setSettings] = useState(defaultSettings);
   const [variant, setVariant] = useState<Variant>('desktop');
   const configured = useMemo(
@@ -52,6 +54,7 @@ export function VirtualExample({
             className="btn"
             onClick={() => {
               setLayouts(initialLayouts());
+              setCollapsedGroups([]);
               setSettings(defaultSettings);
               jumpForm.current?.reset();
               resetScroll();
@@ -110,6 +113,7 @@ export function VirtualExample({
                   variant,
                   number,
                   settings.verticalCompact,
+                  collapsedGroups,
                 );
                 if (row !== undefined) scrollTo(row * (rowHeight + gap));
               }}
@@ -151,12 +155,16 @@ export function VirtualExample({
         >
           <ResponsiveBoardGrid<Metric>
             autoGrowGroups={settings.autoGrowGroups}
+            autoGrowGroupsOnResize={settings.resizable}
             autoPlaceOnDrop={settings.autoPlaceOnDrop}
             breakpoints={breakpoints}
             canDrop={(next) =>
               settings.autoPlaceOnDrop && next.every((item) => !!item.children)
             }
             className="canvas"
+            collapsedGroupHeight={dashboardRowHeight}
+            collapsedGroups={collapsedGroups}
+            collapsibleGroups
             cols={columns}
             gap={gap}
             getItemLabel={label}
@@ -167,9 +175,12 @@ export function VirtualExample({
             onChange={(_, name, next) =>
               setLayouts((previous) => ({ ...previous, [name]: next }))
             }
+            onCollapsedGroupsChange={setCollapsedGroups}
             preventCollision={settings.preventCollision}
             readOnly={settings.readOnly}
-            renderGroupHeader={(item) => <GroupHeader item={item} />}
+            renderGroupHeader={(item, state) => (
+              <GroupHeader {...state} item={item} />
+            )}
             renderItem={({ payload }) =>
               payload && <VirtualMetric {...payload} />
             }
@@ -178,7 +189,7 @@ export function VirtualExample({
             verticalCompact={settings.verticalCompact}
             virtualize={
               settings.virtualize && {
-                // Metric content is static. The grid handles its own edit buttons.
+                // Metric content is static. The grid handles group and edit buttons.
                 isItemFocusable: () => false,
                 overscan: settings.overscan,
               }
@@ -188,7 +199,10 @@ export function VirtualExample({
         <p className={css.note}>
           {settings.readOnly
             ? 'Включён режим просмотра.'
-            : 'Перетащите карточку или группу за ручку. С клавиатуры нажмите Enter, выберите место стрелками и снова нажмите Enter.'}{' '}
+            : 'Перемещайте за ручку вверху. С клавиатуры нажмите Enter, используйте стрелки и снова нажмите Enter.'}{' '}
+          {!settings.readOnly &&
+            settings.resizable &&
+            'Тяните за правый нижний угол карточки или за полоску внизу группы. '}
           Изменения действуют до выхода из примера.
         </p>
       </main>

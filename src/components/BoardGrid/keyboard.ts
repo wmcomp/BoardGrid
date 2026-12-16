@@ -38,6 +38,8 @@ export function toggleKeyboard<T extends object>(
     state.keyboard = undefined;
   });
   state.focus = button;
+  const { projection } = state.grid;
+  let displayDy = 0;
   state.keyboard = {
     confirm,
     handle,
@@ -45,7 +47,11 @@ export function toggleKeyboard<T extends object>(
     step(dx, dy) {
       // Count requested cells even after a swap or a blocked move.
       const { current } = preview;
-      const next = project(current.dx + dx, current.dy + dy);
+      const requested =
+        projection?.layoutDelta(items[index], displayDy + dy, handle) ??
+        current.dy + dy;
+      const next = project(current.dx + dx, requested);
+      if (next.dy === requested) displayDy += dy;
       preview.current = next;
       update();
       if (!signal.aborted && next.items !== current.items)

@@ -14,7 +14,8 @@ export function rowStep(
 
 export function measures<T extends object>(element: Element, grid: Surface<T>) {
   const rect = element.getBoundingClientRect();
-  const rows = grid.rows ?? countRows(grid.items);
+  const total = grid.rows ?? countRows(grid.items);
+  const rows = grid.projection?.displayRow(total) ?? total;
   const [x, y] = grid.gap;
   const css =
     x || y
@@ -28,7 +29,13 @@ export function measures<T extends object>(element: Element, grid: Surface<T>) {
     unitX:
       (rect.width + (Number.isFinite(horizontal) ? horizontal : x) * scale) /
       grid.cols,
-    unitY: rowStep(rect.height, rows, y, scale, css),
+    unitY: rowStep(
+      rect.height,
+      grid.projection?.offset(rows) ?? rows,
+      y,
+      scale,
+      css,
+    ),
   };
 }
 
@@ -40,6 +47,10 @@ export function dropPosition<T extends object>(
 ) {
   const { rect, unitX, unitY } = measures(element, grid);
   if (!unitX || !unitY) return;
+  const offset = (point.clientY - rect.top) / unitY;
+  const row = Math.round(
+    (grid.projection?.rowAt(offset) ?? offset) - item.h / 2,
+  );
   return {
     x: Math.max(
       0,
@@ -52,7 +63,7 @@ export function dropPosition<T extends object>(
       0,
       Math.min(
         (grid.rows ?? Infinity) - item.h,
-        Math.round((point.clientY - rect.top) / unitY - item.h / 2),
+        grid.projection?.layoutRow(row) ?? row,
       ),
     ),
   };

@@ -9,6 +9,8 @@ export function DashboardCanvas() {
   const {
     current: { days, grid },
     editing,
+    collapsedGroups,
+    setCollapsedGroups,
     cols,
     gap,
     layouts,
@@ -41,6 +43,8 @@ export function DashboardCanvas() {
       autoPlaceOnDrop={grid.autoPlaceOnDrop}
       canDrop={canDrop}
       className={editing ? 'canvas editing' : 'canvas'}
+      collapsedGroups={collapsedGroups}
+      collapsibleGroups
       cols={cols}
       containerRef={canvas}
       customHandle
@@ -50,10 +54,12 @@ export function DashboardCanvas() {
       }
       layouts={layouts}
       onChange={commitLayout}
+      onCollapsedGroupsChange={setCollapsedGroups}
       preventCollision={grid.preventCollision}
       readOnly={!editing}
-      renderGroupHeader={(item) => (
+      renderGroupHeader={(item, state) => (
         <GroupHeader
+          {...state}
           item={item}
           onEdit={editing ? () => openDialog({ cardId: item.i }) : undefined}
         />

@@ -156,7 +156,14 @@ export function useExternalDrop<T extends object>(
       target.setAttribute('data-board-drop', result ? 'allowed' : 'blocked');
       if ('dataTransfer' in event && event.dataTransfer)
         event.dataTransfer.dropEffect = result ? 'copy' : 'none';
-      setPreview(result ? { element, item: result.item } : undefined);
+      setPreview(
+        result
+          ? {
+              element,
+              item: to.projection?.position(result.item) ?? result.item,
+            }
+          : undefined,
+      );
     }
     function drag(event: DragEvent) {
       if (event.defaultPrevented) return clear();

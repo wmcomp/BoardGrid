@@ -107,6 +107,36 @@ test('move destinations distinguish same-named groups at both widths', () => {
   ]);
 });
 
+test('collapse survives a width change and a menu transfer reveals the destination', () => {
+  const items = createLayout<Widget>([
+    group('section', 'Секция'),
+    widget('orders', 'orders'),
+  ]);
+  writeDashboard({ ...example, items });
+  const write = rs.spyOn(Storage.prototype, 'setItem');
+  render(<DemoRouter />);
+  click('Просмотр');
+  click('Свернуть группу «Секция»');
+  resizeViewport(false);
+  click('Редактировать');
+  expect(
+    screen.getByRole('button', { name: 'Развернуть группу «Секция»' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: 'Отменить' })).toBeDisabled();
+  expect(write).not.toHaveBeenCalled();
+
+  const settings = 'Настроить «Заказы»';
+  click(settings);
+  click('В группу «Секция»');
+  expect(
+    screen.getByRole('button', { name: 'Свернуть группу «Секция»' }),
+  ).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: settings })).toHaveFocus();
+  expect(readDashboard().dashboard.items).toMatchObject([
+    { children: [{ i: 'orders' }], h: 5, i: 'section', y: 0 },
+  ]);
+});
+
 test('resize buttons follow widget and group names after creation and renaming', () => {
   writeDashboard({ ...example, items: [] });
   render(<DemoRouter />);

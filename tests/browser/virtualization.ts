@@ -627,6 +627,46 @@ test('the shared preset menu switches between both dashboards and examples in th
 });
 
 for (const width of [375, 1360]) {
+  test(`virtual group headers use the dashboard height and jumps stay aligned at ${width}px`, async (t) => {
+    const page = await openApp(t, 'dist', '/?example=virtual', {
+      viewport: { height: 900, width },
+    });
+    const board = page.locator('[data-virtual-board]');
+    const group = (i: number) =>
+      board.locator(`[data-board-group="group-${i}"]`);
+    const toggle = (i: number) =>
+      group(i).locator('button[aria-expanded]').click();
+    const box = (i: number) =>
+      group(i).evaluate((el) => {
+        const { height, top } = el.getBoundingClientRect();
+        return { height: Math.round(height), top: Math.round(top) };
+      });
+    await group(1).waitFor();
+    await afterPaint(page);
+    const initial = await box(1);
+    assert.equal(initial.height, (width === 375 ? 5 : 2) * (144 + 12) - 12);
+    const fullHeight = await board.evaluate((el) => el.scrollHeight);
+    await toggle(1);
+    assert.deepEqual(await box(1), { height: 67, top: initial.top });
+    assert.deepEqual(await box(2), {
+      height: initial.height,
+      top: initial.top + 67 + 12,
+    });
+    await toggle(2);
+    assert.equal(
+      await board.evaluate((el) => el.scrollHeight),
+      fullHeight - 2 * (initial.height - 67),
+    );
+
+    await page.getByRole('button', { name: 'Перейти' }).click();
+    assert.equal((await box(50)).top, initial.top);
+    await page.getByRole('button', { name: 'В начало' }).click();
+    await toggle(2);
+    await toggle(1);
+    assert.deepEqual(await box(1), initial);
+    assert.equal(await board.evaluate((el) => el.scrollHeight), fullHeight);
+  });
+
   test(`the demo virtualizes 100 groups of ten across both scroll modes at ${width}px`, async (t) => {
     const page = await openApp(t, 'dist', '/?example=virtual', {
       viewport: { height: width === 375 ? 680 : 900, width },
@@ -703,7 +743,11 @@ for (const width of [375, 1360]) {
         await group(57).locator(':scope > [data-board-drag]').focus();
         await page.keyboard.press('Shift+Tab');
         await afterPaint(page);
-        await checkDemoTarget(widget(560).locator('[data-board-drag]'));
+        const previous = group(56).locator(':scope > [data-resize="se"]');
+        assert.ok(
+          await previous.evaluate((el) => el === document.activeElement),
+        );
+        await checkDemoTarget(previous);
       }
       await checkDemoTarget(end);
       await end.click();
@@ -733,6 +777,50 @@ for (const width of [375, 1360]) {
   });
 }
 
+test('resizing a virtual card grows its full group and both edits survive remounting', async (t) => {
+  const page = await openApp(t, 'dist', '/?example=virtual', {
+    viewport: { height: 1100, width: 1360 },
+  });
+  const card = (id: string) => page.locator(`[data-board-card="${id}"]`);
+  const corner = (id: string) =>
+    card(id).locator(':scope > [data-resize="se"]');
+  const checkSize = async (rows: number, nextGroupY = rows) => {
+    assert.deepEqual(await cardGeometry(card('widget-1')), [0, 0, 2, 1]);
+    assert.deepEqual(await cardGeometry(card('group-1')), [0, 0, 5, rows]);
+    assert.equal((await cardGeometry(card('group-2')))[1], nextGroupY);
+  };
+  await corner('widget-1').waitFor();
+  await afterPaint(page);
+  assert.deepEqual(await cardGeometry(card('group-1')), [0, 0, 5, 2]);
+  const box = await card('widget-1').boundingBox();
+  assert.ok(box);
+  await drag(page, corner('widget-1'), box.width, 0, 6);
+  await afterPaint(page);
+  await checkSize(3);
+  await page.mouse.up();
+  await afterPaint(page);
+  await checkSize(3);
+
+  const bottom = card('group-1').locator(':scope > [data-resize="s"]');
+  await drag(page, bottom, 0, 156, 6);
+  await page.mouse.up();
+  await afterPaint(page);
+  await checkSize(4);
+  await page.getByRole('button', { name: 'В конец' }).click();
+  await card('group-1').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'В начало' }).click();
+  await checkSize(4);
+
+  await corner('group-1').press('Enter');
+  await page.keyboard.press('ArrowUp');
+  await afterPaint(page);
+  // Vertical compaction is off, so shrinking leaves the next group in place.
+  await checkSize(3, 4);
+  await page.keyboard.press('Escape');
+  await afterPaint(page);
+  await checkSize(4);
+});
+
 test('virtual demo settings switch between one window and all 1000 cards without losing edits', async (t) => {
   const page = await openApp(t, 'dist', '/?example=virtual', {
     viewport: { height: 680, width: 375 },
@@ -752,7 +840,8 @@ test('virtual demo settings switch between one window and all 1000 cards without
   await settings.click();
   await virtual.uncheck();
   assert.ok(await overscan.isDisabled());
-  await edit.check();
+  assert.ok(await edit.isChecked());
+  await edit.uncheck();
   assert.ok(
     await page.locator('.grid-options').evaluate((node) => node.scrollTop > 0),
   );
@@ -767,11 +856,12 @@ test('virtual demo settings switch between one window and all 1000 cards without
     await page.locator('[data-mounted-groups]').textContent(),
     '100',
   );
-  assert.equal(await first.locator('[data-resize]').count(), 1);
+  assert.equal(await first.locator('[data-resize]').count(), 0);
   assert.equal((await cardGeometry(first))[0], 1);
   assert.ok(await settings.evaluate((node) => node === document.activeElement));
 
   await settings.click();
+  await edit.check();
   await virtual.check();
   await overscan.fill('0');
   await page.getByRole('checkbox', { name: 'Только просмотр' }).check();
@@ -790,6 +880,7 @@ test('virtual demo settings switch between one window and all 1000 cards without
   await page.getByRole('button', { name: 'Сбросить пример' }).click();
   assert.equal((await cardGeometry(first))[0], 0);
   await handle.waitFor();
+  assert.equal(await first.locator('[data-resize]').count(), 1);
 });
 
 test('virtual demo settings control collision, growth, packing and transfers between groups', async (t) => {

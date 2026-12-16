@@ -30,6 +30,50 @@ test('the demo loads and switches examples under the GitHub Pages project path',
   assert.equal(await preset.inputValue(), storageKey);
 });
 
+for (const width of [1360, 375]) {
+  test(`collapsing groups removes only fully vacated rows at ${width}px`, async (t) => {
+    const page = await openApp(t, 'dist', '/?example=groups', {
+      viewport: { height: 900, width },
+    });
+    const button = (name: string) => page.getByRole('button', { name });
+    const stacked = width === 375;
+    if (stacked) await button('Просмотр').click();
+    const grid = page.locator('[data-board-grid=""]');
+    const finance = page.locator('[data-board-group="finance"]');
+    const recent = page.locator('[data-board-card="recent"]');
+    const chart = page.locator('[data-board-card="dynamic"]');
+    const height = () =>
+      grid.evaluate((el) => el.getBoundingClientRect().height);
+    const groupHeight = () =>
+      finance.evaluate((el) => el.getBoundingClientRect().height);
+    const top = () => recent.evaluate((el: HTMLElement) => el.offsetTop);
+    await chart.waitFor();
+    const initial = await top();
+    const full = await height();
+    const expanded = await groupHeight();
+    const step = initial / (stacked ? 12 : 6);
+    await button('Свернуть группу «Финансы»').click();
+    const expand = button('Развернуть группу «Финансы»');
+    assert.equal(await expand.getAttribute('aria-expanded'), 'false');
+    assert.ok(await chart.isHidden());
+    assert.equal(await groupHeight(), expanded - 5 * step);
+    assert.equal(await top(), stacked ? 7 * step : initial);
+    await button('Свернуть группу «Заказы и каналы»').press('Enter');
+    const remaining = stacked ? 2 * step : step;
+    assert.equal(await top(), remaining);
+    assert.equal(await height(), full - initial + remaining);
+    await expand.press('Space');
+    assert.ok(await chart.isVisible());
+    assert.equal(await groupHeight(), expanded);
+    assert.equal(await top(), stacked ? 7 * step : initial);
+    await button('Развернуть группу «Заказы и каналы»').click();
+    assert.equal(await top(), initial);
+    assert.equal(await height(), full);
+    assert.equal(await page.evaluate(() => localStorage.length), 0);
+    if (!stacked) assert.ok(await button('Отменить').isDisabled());
+  });
+}
+
 test('the auto-placement setting controls drops onto an occupied group', async (t) => {
   const page = await openApp(t, 'dist', '/?example=groups', {
     viewport: { height: 900, width: 1360 },

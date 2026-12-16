@@ -20,6 +20,7 @@ export {
   transferItem,
   updateLayout,
 } from './core.js';
+export { getDisplayRow } from './displayRows.js';
 export type {
   BoardDropEvent,
   BoardEvents,
@@ -31,6 +32,7 @@ export { overlaps } from './policy.js';
 export type {
   BoardCardProps,
   BoardGridProps,
+  GroupHeaderControls,
   PositionStrategy,
 } from './props.js';
 export { displacedByPriority } from './reservations.js';

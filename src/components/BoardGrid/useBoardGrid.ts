@@ -17,6 +17,7 @@ import { useGridOptions } from './useGridOptions.js';
 export type UseBoardGridOptions<T extends object = PropsWithChildren> =
   GridOptions & {
     autoGrowGroups?: boolean;
+    autoGrowGroupsOnResize?: boolean;
     /** Provide layouts to control edits externally, or defaultLayouts for local edits. */
     layouts?: readonly LayoutInput<T>[];
     defaultLayouts?: readonly LayoutInput<T>[];
@@ -58,6 +59,7 @@ export function useBoardGrid<T extends object = PropsWithChildren>(
   const gridProps: BoardGridProps<T> = {
     ...options,
     autoGrowGroups: props.autoGrowGroups,
+    autoGrowGroupsOnResize: props.autoGrowGroupsOnResize,
     layouts: input,
     onChange: controlled && !props.onChange ? undefined : change,
     onDrag: setInteraction,

@@ -22,6 +22,9 @@
   --board-group-inset: 0px;
   padding: 10px 14px 18px;
 }
+.canvas [data-board-collapsed] {
+  padding-block: 10px;
+}
 .group-header {
   display: flex;
   flex-shrink: 0;
@@ -31,8 +34,25 @@
   margin: 0 3px 9px;
   color: #293c66;
 }
+.canvas [data-board-collapsed] > .group-header {
+  margin-block-end: 0;
+}
+.group-header > .icon-button {
+  width: 30px;
+  height: 30px;
+  margin-inline: -5px;
+  color: inherit;
+}
 .group-header > svg {
   color: var(--blue);
+}
+.group-header > [aria-expanded="false"] svg {
+  rotate: -90deg;
+}
+@container (width < 300px) {
+  .group-header > svg {
+    display: none;
+  }
 }
 .group-header h2 {
   overflow: hidden;
