@@ -1,4 +1,10 @@
-import { clamp, limits, ratioGeometry, ratioSize } from './constraints.js';
+import {
+  clamp,
+  limits,
+  type RatioGeometry,
+  ratioGeometry,
+  ratioSize,
+} from './constraints.js';
 import { edgeIndex, sweep } from './packing.js';
 import type {
   GridBox,
@@ -6,6 +12,21 @@ import type {
   LayoutInput,
   LayoutItem,
 } from './types.js';
+
+/** Check authored positions before filling gaps, fitting inferred spans if needed. */
+export function validateReservations<T extends object>(
+  inputs: readonly LayoutInput<T>[],
+  layout: LayoutItem<T>[],
+  placed: LayoutItem<T>[],
+  cellSize?: GridCellSize,
+) {
+  if (
+    placed.length > 1 &&
+    !sweep(placed, null) &&
+    !(cellSize && fitPixelSpans(inputs, layout, placed, cellSize))
+  )
+    throw new RangeError('Overlapping layout positions');
+}
 
 // Grow from the minimum rectangles toward the next occupied edge. Reversing
 // the axis lets the same maximum-edge index find the nearest start ahead.
@@ -25,13 +46,11 @@ function expandSpans<T extends object>(
     boundaries.add(card[cross] + card[span]);
     end = Math.max(end, card[axis] + (desired.get(card) ?? card[side]));
   }
-  const { offsets, add, query } = edgeIndex(boundaries);
+  const { offset, add, query } = edgeIndex(boundaries);
   const order = [...placed].sort((a, b) => b[axis] - a[axis]);
   for (const card of order) {
-    const from = offsets.get(card[cross]);
-    const to = offsets.get(card[cross] + card[span]);
-    if (from === undefined || to === undefined)
-      throw new RangeError('Unknown card edge');
+    const from = offset(card[cross]);
+    const to = offset(card[cross] + card[span]);
     const edge = end - card[axis];
     const size = desired.get(card);
     if (size !== undefined) card[side] = Math.min(size, edge - query(from, to));
@@ -76,8 +95,8 @@ export function fitPixelSpans<T extends object>(
     const height = heights.get(card);
     if (height === undefined || (card.w === width && card.h === height))
       continue;
-    const ratio = ratioGeometry(card.aspectRatio, cellSize);
-    if (!ratio) continue;
+    // Only cards with a pixel ratio enter these maps, and cellSize is known.
+    const ratio = ratioGeometry(card.aspectRatio, cellSize) as RatioGeometry;
     const bounds = limits(card, card.w, card.h);
     const size = ratioSize(card, ratio, bounds, true);
     card.w = clamp(size.w, bounds.minW, bounds.maxW);
@@ -87,12 +106,7 @@ export function fitPixelSpans<T extends object>(
 }
 
 function occupancy(boundaries: Set<number>) {
-  const { offsets, add, query } = edgeIndex(boundaries);
-  function offset(x: number) {
-    const value = offsets.get(x);
-    if (value === undefined) throw new RangeError('Unknown column edge');
-    return value;
-  }
+  const { offset, add, query } = edgeIndex(boundaries);
   return {
     hits: (box: GridBox) => query(offset(box.x), offset(box.x + box.w)) > box.y,
     reserve: (box: GridBox) =>

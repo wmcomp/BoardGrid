@@ -39,6 +39,12 @@ type TransferContext<T extends object> = {
   destinationCellSize?: GridCellSize;
 };
 
+type Placement<T extends object> = {
+  automatic: boolean;
+  item: LayoutItem<T>;
+  placed: LayoutItem<T>[];
+};
+
 function validPosition(point: TransferOptions['position']) {
   return (
     !!point && Number.isSafeInteger(point.x) && Number.isSafeInteger(point.y)
@@ -159,7 +165,8 @@ export function planTransfer<T extends object>(
     itemsPerRow: undefined,
     rows,
   };
-  const maxH = growth?.maxHeight() ?? rows ?? Number.MAX_SAFE_INTEGER;
+  const rowLimit = rows ?? Number.MAX_SAFE_INTEGER;
+  const maxH = growth?.maxHeight() ?? rowLimit;
   let input = card;
   if (card.w > cols || (card.aspectRatio !== undefined && card.h > maxH)) {
     if (!autoPlace || card.isResizable === false) return;
@@ -173,7 +180,10 @@ export function planTransfer<T extends object>(
     if (!size) return;
     input = { ...card, ...size };
   }
-  const attempt = (item: LayoutItem<T>) => {
+  const attempt = (
+    item: LayoutItem<T>,
+    ceiling?: number,
+  ): Placement<T> | undefined => {
     // Recenter a pointer drop after every adjustment to the incoming size.
     const point = positionForSize ? positionForSize(item) : position;
     if (positionForSize && !validPosition(point)) return;
@@ -204,58 +214,55 @@ export function planTransfer<T extends object>(
       placed = packed;
       end = countRows(placed);
     }
-    return { automatic: trial.automatic, end, placed };
+    const candidate = { automatic: trial.automatic, item, placed };
+    if (end <= rowLimit) return candidate;
+
+    const resized = growth?.resize(end);
+    if (parent && resized) {
+      const group = resized[parent.index];
+      destination.cols = group.w;
+      destination.rows = group.h;
+      parent = { ...parent, items: resized };
+      return candidate;
+    }
+    if (
+      !autoPlace ||
+      !trial.automatic ||
+      ceiling === rowLimit ||
+      card.aspectRatio === undefined ||
+      card.isResizable === false
+    )
+      return;
+
+    // Retry at most twice. First fit to the height the group can reach.
+    // If growth is vetoed, only a fit inside the original group remains.
+    const available =
+      ceiling === undefined && growth
+        ? growth.reachableHeight(Math.min(maxH, end))
+        : rowLimit;
+    const limit = available < end ? available : rowLimit;
+    const fitted = fitProportionalCard(
+      card,
+      item,
+      grid.items,
+      destination,
+      limit,
+    );
+    return fitted && attempt(fitted, limit);
   };
   try {
-    let trial = attempt(input);
+    const trial = attempt(input);
     if (!trial) return;
-    let ceiling: number | undefined;
-    while (rows !== undefined && trial.end > rows) {
-      const resized = growth?.resize(trial.end);
-      if (parent && resized) {
-        const group = resized[parent.index];
-        destination.cols = group.w;
-        destination.rows = group.h;
-        parent = { ...parent, items: resized };
-        break;
-      }
-      if (
-        !autoPlace ||
-        !trial.automatic ||
-        ceiling === rows ||
-        card.aspectRatio === undefined ||
-        card.isResizable === false
-      )
-        return;
-      // Try the largest reachable height first. If application rules veto
-      // that resize, only a fit inside the original group remains.
-      const available =
-        ceiling === undefined && growth
-          ? growth.reachableHeight(Math.min(maxH, trial.end))
-          : rows;
-      ceiling = available < trial.end ? available : rows;
-      const fitted = fitProportionalCard(
-        card,
-        input,
-        grid.items,
-        destination,
-        ceiling,
-      );
-      if (!fitted) return;
-      input = fitted;
-      trial = attempt(input);
-      if (!trial) return;
-    }
-    const { placed } = trial;
+    const { item, placed } = trial;
     // Snapping and the group's aspect ratio can change both axes. Check
     // the automatic slot only once, with the actual receiving dimensions.
     if (
       trial.automatic &&
-      (destination.constrainPosition || input.constraints?.length)
+      (destination.constrainPosition || item.constraints?.length)
     ) {
       const index = placed.length - 1;
       const point = constrainPosition(
-        input,
+        item,
         placed.slice(0, index),
         placed[index],
         destination,

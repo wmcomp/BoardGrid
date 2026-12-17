@@ -2,11 +2,12 @@ import { describe, expect, test } from '@rstest/core';
 import {
   type Compactor,
   createLayout,
+  fastHorizontalCompactor,
   type GridOptions,
   type LayoutItem,
   transferItem,
   updateLayout,
-} from '../src/components/BoardGrid';
+} from '../src/components/BoardGrid/core';
 import { planTransfer } from '../src/components/BoardGrid/transfer';
 
 function positions<T extends object>(items: LayoutItem<T>[]) {
@@ -14,6 +15,45 @@ function positions<T extends object>(items: LayoutItem<T>[]) {
 }
 
 describe('packing', () => {
+  test('a snap step must be data even if a callback carries axis defaults', () => {
+    const snapStep = Object.assign(() => 2, { x: 2 });
+    const items = createLayout([{ i: 'a' }]);
+    expect(() => createLayout(items, { snapStep })).toThrow(RangeError);
+    expect(updateLayout(items, 'a', 2, 0, { snapStep })).toBe(items);
+  });
+
+  test('a custom compactor receives first-fit positions for automatic cards', () => {
+    const cards = [{ h: 2, i: 'a' }, { i: 'b' }, { i: 'c' }];
+    const keep: Compactor = (items) => items;
+    expect(createLayout(cards, { cols: 2, compactor: keep })).toEqual(
+      createLayout(cards, { cols: 2 }),
+    );
+  });
+
+  test('automatic transfer constraints see the horizontally packed children after growth', () => {
+    const children = createLayout([{ i: 'child', x: 2, y: 0 }]);
+    const items = createLayout([
+      { children, i: 'group', w: 3 },
+      { i: 'new', w: 3 },
+    ]);
+    const moved = transferItem(items, 'new', {
+      autoPlace: true,
+      compactor: fastHorizontalCompactor,
+      constrainPosition: (point, context) =>
+        context.items[0].x === 0 ? point : null,
+      to: ['group'],
+    });
+    expect(moved).toMatchObject([
+      {
+        children: [
+          { i: 'child', x: 0 },
+          { i: 'new', y: 1 },
+        ],
+        h: 2,
+      },
+    ]);
+  });
+
   test('horizontal packing closes every row up to a locked edge and preserves order', () => {
     const input = [
       { h: 2, i: 'wide', w: 2, x: 9, y: 1 },
@@ -126,12 +166,20 @@ describe('packing', () => {
     const items = createLayout([{ i: 'a' }, { i: 'b', static: true }]);
     const bad: Compactor[] = [
       () => [],
+      (cards) => new Array(cards.length),
       ([a]) => [a, a],
+      ([a, b]) => [a, b, { ...b, i: 'extra' }],
+      ([a, b]) => [a, { ...b, i: 'unknown' }],
       ([a, b]) => [{ ...a, x: 0.5 }, b],
+      ([a, b]) => [{ ...a, y: 0.5 }, b],
+      // A non-number from a JS callback must be rejected before arithmetic.
+      ([a, b]) => [{ ...a, x: 0n as unknown as number }, b],
       ([a, b]) => [{ ...a, x: -1 }, b],
+      ([a, b]) => [{ ...a, y: -1 }, b],
       ([a, b]) => [{ ...a, y: 2 }, b],
       ([a, b]) => [{ ...a, x: 3 }, b],
       ([a, b]) => [a, { ...b, x: 2 }],
+      ([a, b]) => [a, { ...b, y: 1 }],
       ([a, b]) => [{ ...a, x: b.x, y: b.y }, b],
     ];
     for (const compactor of bad) {
@@ -214,6 +262,33 @@ describe('packing', () => {
 });
 
 describe('collisions', () => {
+  test('allowOverlap disables packing without replacing unchanged child layouts', () => {
+    const children = createLayout([{ i: 'child', x: 1, y: 0 }]);
+    const [group] = createLayout([{ children, i: 'group', w: 2 }], {
+      allowOverlap: true,
+      compactType: 'horizontal',
+    });
+    expect(group.children).toBe(children);
+  });
+
+  test('a resize can push both branches of a row down to the last available cell', () => {
+    const items = createLayout([
+      { i: 'corner', isBounded: true, x: 0, y: 3 },
+      { h: 2, i: 'right', w: 2, x: 4, y: 2 },
+      { i: 'left', w: 2, x: 0, y: 2 },
+      { i: 'center', w: 2, x: 2, y: 3 },
+      { i: 'a', w: 2, x: 1, y: 1 },
+      { i: 'b', w: 2, x: 3, y: 1 },
+      { i: 'head', w: 2, x: 2, y: 0 },
+    ]);
+    // Without a fixed fifth row the bounded corner vetoes the entire cascade.
+    expect(updateLayout(items, 'head', 0, 1, {}, 's')).toBe(items);
+    const next = updateLayout(items, 'head', 0, 1, { rows: 5 }, 's');
+    expect(next.map(({ y }) => y)).toEqual([4, 3, 3, 3, 2, 2, 0]);
+    expect(next[3]).toBe(items[3]);
+    expect(next[6].h).toBe(2);
+  });
+
   test('preventCollision vetoes swaps and resizes and leaves crossed neighbors alone', () => {
     const items = createLayout([{ i: 'a' }, { i: 'b' }, { i: 'c' }], {
       cols: 2,

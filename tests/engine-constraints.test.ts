@@ -7,7 +7,7 @@ import {
   type SizeConstraint,
   transferItem,
   updateLayout,
-} from '../src/components/BoardGrid';
+} from '../src/components/BoardGrid/core';
 import {
   calculateLayout,
   normalizeItem,
@@ -105,6 +105,19 @@ describe('motion constraints', () => {
     }
   });
 
+  test('a vertical drag can reach the last row but its callback cannot change columns', () => {
+    const items = createLayout([{ dragAxis: 'y', h: 2, i: 'a', x: 1, y: 1 }]);
+    const move = (x: number, y: number) =>
+      updateLayout(items, 'a', 0, 1, {
+        cols: 2,
+        constrainPosition: () => ({ x, y }),
+        rows: 4,
+      });
+    expect(move(1, 2)[0]).toMatchObject({ x: 1, y: 2 });
+    expect(move(0, 2)).toBe(items);
+    for (const y of [-1, 0.5, 3]) expect(move(1, y)).toBe(items);
+  });
+
   test('applies the size callback to snapped dimensions before anchoring west and north', () => {
     const items = createLayout([{ h: 2, i: 'a', w: 2, x: 4, y: 4 }]);
     const constrainSize: SizeConstraint = (size, { handle, item }) => {
@@ -128,11 +141,10 @@ describe('motion constraints', () => {
   test('callback results cannot bypass children, min/max values, bounds or locks', () => {
     const items = createLayout([
       {
-        children: [{ h: 1, i: 'child', w: 1, x: 1, y: 0 }],
+        children: [{ h: 1, i: 'child', w: 1, x: 1, y: 1 }],
         h: 2,
         i: 'g',
         maxH: 3,
-        minH: 2,
         w: 2,
         x: 2,
         y: 1,
@@ -145,6 +157,7 @@ describe('motion constraints', () => {
       { h: 4, w: 2 },
       { h: 2, w: 5 },
       { h: 2.5, w: 2 },
+      { h: 2, w: 2.5 },
     ]) {
       expect(
         updateLayout(items, 'g', -1, 0, { constrainSize: () => size }, 'nw'),
@@ -154,12 +167,12 @@ describe('motion constraints', () => {
 
   test('applies drop constraints on the receiving grid and rejects invalid transfers atomically', () => {
     const items = createLayout([
-      { i: 'a' },
+      { dragAxis: 'x', i: 'a', x: 1, y: 1 },
       { children: [], h: 4, i: 'g', w: 5 },
     ]);
     const options = {
       autoPlace: true,
-      position: { x: 1, y: 2 },
+      position: { x: 1, y: 1 },
       snapStep: 2,
       to: ['g'],
     };
@@ -167,7 +180,7 @@ describe('motion constraints', () => {
       ...options,
       constrainPosition: ({ x, y }, context) => {
         expect(context).toMatchObject({ cols: 5, items: [], rows: 4 });
-        expect(x).toBe(2);
+        expect({ x, y }).toEqual({ x: 2, y: 2 });
         return { x: x + 1, y };
       },
     });
@@ -184,17 +197,41 @@ describe('motion constraints', () => {
       transferItem(items, 'a', { ...options, position: { x: 0.5, y: 0 } }),
     ).toBe(items);
     expect(
+      transferItem(items, 'a', {
+        position: { x: 5, y: 0 },
+        snapStep: 1,
+        to: ['g'],
+      }),
+    ).toBe(items);
+    expect(
       transferItem(items, 'a', { constrainPosition: () => null, to: ['g'] }),
     ).toBe(items);
+  });
+
+  test('automatic placement keeps a free slot between snap points when applying rules', () => {
+    const items = createLayout([
+      { i: 'a', snapStep: 2 },
+      { children: [{ h: 1, i: 'pin', w: 1, x: 0, y: 0 }], i: 'g', w: 3 },
+    ]);
+    const moved = transferItem(items, 'a', {
+      constrainPosition: (point) => point,
+      to: ['g'],
+    });
+    expect(moved[0].children?.[1]).toMatchObject({ x: 1, y: 0 });
   });
 
   test('rejects malformed policies and nested card constraints consistently', () => {
     const items = createLayout([{ i: 'a' }, { children: [], i: 'g' }]);
     for (const policy of [
+      { cols: 2.5 },
+      { rows: 2.5 },
       { compactType: 'diagonal' },
+      { verticalCompact: 1 },
       { preventCollision: 1 },
       { allowOverlap: 'yes' },
       { compactor: 'custom' },
+      { snapStep: null },
+      { cellSize: null },
       { snapStep: 0 },
       { snapStep: { x: 1.5 } },
       { snapStep: {} },
@@ -208,6 +245,8 @@ describe('motion constraints', () => {
       expect(transferItem(items, 'a', { ...policy, to: ['g'] })).toBe(items);
     }
     for (const invalid of [
+      { minH: 1.5 },
+      { maxW: 1.5 },
       { snapStep: -1 },
       { snapStep: { x: 2, y: 0 } },
       { aspectRatio: 0 },
@@ -272,6 +311,11 @@ describe('aspectRatio in grid units', () => {
       h: 4,
       w: 8,
     });
+    // Equal proportional deltas in opposite directions use the horizontal edge.
+    expect(updateLayout(items, 'a', 2, -1, {}, 'se')[0]).toMatchObject({
+      h: 3,
+      w: 6,
+    });
     expect(updateLayout(items, 'a', 8, 0, {}, 'e')[0]).toMatchObject({
       h: 4,
       w: 8,
@@ -293,6 +337,10 @@ describe('aspectRatio in grid units', () => {
   });
 
   test('rounding back from a ratio limit never reverses the dragged edge', () => {
+    const explicit = createLayout([
+      { aspectRatio: 2, h: 2, i: 'a', maxH: 2, w: 6 },
+    ]);
+    expect(updateLayout(explicit, 'a', 1, 0, {}, 'e')).toBe(explicit);
     const wide = createLayout([{ aspectRatio: 16 / 9, i: 'a', maxH: 3, w: 6 }]);
     const narrow = createLayout([
       { aspectRatio: 16 / 9, i: 'a', minH: 2, w: 3 },
@@ -358,6 +406,60 @@ describe('aspectRatio in grid units', () => {
     expect(
       updateLayout(tall, 'tall', 0, 6, { snapStep: 3 }, 'n')[0],
     ).toMatchObject({ h: 5, w: 3, y: 3 });
+  });
+
+  test('rejects an inverse ratio calculation beyond safe integer precision', () => {
+    const h = 2 ** 52;
+    const items = createLayout([{ aspectRatio: 2, h, i: 'a', minH: h, w: 1 }]);
+    const options = { cols: Number.MAX_SAFE_INTEGER };
+    expect(updateLayout(items, 'a', 1, 0, options, 'e')).toBe(items);
+  });
+
+  test('keeps an exact ratio limit without rounding the dependent side a second time', () => {
+    const items = createLayout([
+      { aspectRatio: 0.5, h: 3, i: 'a', maxH: 4, minH: 3, snapStep: 1, w: 3 },
+    ]);
+    expect(updateLayout(items, 'a', -2, 0, {}, 'e')[0]).toMatchObject({
+      h: 3,
+      w: 2,
+    });
+  });
+
+  test('rejects a resize before calling size rules when no full step fits the ratio', () => {
+    const options: GridOptions = {
+      constrainSize: () => {
+        throw new Error('No valid step was reached');
+      },
+      snapStep: 2,
+    };
+    for (const [w, maxH, dx] of [
+      [1, 2, 1],
+      [4, 1, -3],
+    ]) {
+      const items = createLayout([{ aspectRatio: 1, h: 1, i: 'a', maxH, w }]);
+      expect(updateLayout(items, 'a', dx, 0, options, 'e')).toBe(items);
+    }
+  });
+
+  test('a proportional transfer uses the longer axis without exceeding the original height', () => {
+    for (const [w, h] of [
+      [3, 4],
+      [4, 3],
+    ]) {
+      const pin = h === 4 ? { h: 1, w: 4 } : { h: 4, w: 1 };
+      const items = createLayout([
+        { aspectRatio: 0.5, h, i: 'a', w },
+        {
+          children: [{ ...pin, i: 'pin', x: 0, y: 0 }],
+          h: 4,
+          i: 'g',
+          static: true,
+          w: 4,
+        },
+      ]);
+      const moved = transferItem(items, 'a', { autoPlace: true, to: ['g'] });
+      expect(moved[0].children?.[1]).toMatchObject({ h: 3, w: 2 });
+    }
   });
 
   test('rejects group growth when its ratio cannot fit the first vertical step', () => {

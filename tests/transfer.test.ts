@@ -1,11 +1,20 @@
 import { expect, test } from '@rstest/core';
 import {
   createLayout,
+  fastVerticalCompactor,
   type LayoutItem,
+  type TransferOptions,
   transferItem,
   updateLayout,
-} from '../src/components/BoardGrid';
+  wrapCompactor,
+} from '../src/components/BoardGrid/core';
 import { growGroupForMove } from '../src/components/BoardGrid/groupGrowth';
+import {
+  groupAt,
+  itemAt,
+  sameGeometry,
+} from '../src/components/BoardGrid/layoutTree';
+import { planTransfer } from '../src/components/BoardGrid/transfer';
 
 const metric: LayoutItem = { h: 2, i: 'orders', w: 3, x: 0, y: 0 };
 const group: LayoutItem = {
@@ -17,9 +26,42 @@ const group: LayoutItem = {
   y: 0,
 };
 
+test('nested lookups follow the whole path and geometry ignores presentation changes', () => {
+  const root = [{ ...group, children: [group], i: 'outer' }];
+  const path = ['outer', 'left'];
+  expect(groupAt(root, path)).toBe(group);
+  expect(itemAt(root, path, metric.i)).toBe(metric);
+  expect(itemAt(root, path, 'missing')).toBeUndefined();
+  expect(itemAt(root, ['left'], metric.i)).toBeUndefined();
+  expect(groupAt(root, [])).toBeUndefined();
+  expect(groupAt(root, [...path, metric.i])).toBeUndefined();
+
+  const compare = (children: LayoutItem[]) =>
+    sameGeometry([group], [{ ...group, children }]);
+  expect(sameGeometry(root, root)).toBe(true);
+  expect(compare([metric])).toBe(true);
+  expect(compare([{ ...metric, title: 'Renamed' }])).toBe(true);
+  const peer = { ...metric, i: 'peer', y: 2 };
+  expect(sameGeometry([metric, peer], [metric, { ...peer, y: 3 }])).toBe(false);
+  expect(sameGeometry([group], [{ ...group, children: undefined }])).toBe(
+    false,
+  );
+  expect(compare([])).toBe(false);
+  expect(compare([metric, { ...metric, i: 'added' }])).toBe(false);
+  for (const change of [
+    { i: 'other' },
+    { x: 1 },
+    { y: 1 },
+    { w: 2 },
+    { h: 1 },
+    { children: [] },
+  ])
+    expect(compare([{ ...metric, ...change }])).toBe(false);
+});
+
 test('growing after a local move shifts an entire chain without changing the input', () => {
   const cards = createLayout([
-    { ...group, resizeHandles: ['se'], snapStep: { y: 2 } },
+    { ...group, resizeHandles: ['n', 'se'], snapStep: { y: 2 } },
     { i: 'below', x: 0, y: 2 },
     { i: 'last', x: 0, y: 3 },
     { i: 'side', x: 4, y: 2 },
@@ -121,6 +163,10 @@ test('growth can propagate through several groups or stop at a fixed ancestor wi
   expect(growGroupForMove(fixed, path, children, {})).toMatchObject([
     { children: [{ children, h: 3 }, { y: 3 }], h: 4, static: true },
   ]);
+  const locked = createLayout([
+    { ...outer, children: [{ ...group, static: true }] },
+  ]);
+  expect(growGroupForMove(locked, path, children, {})).toBeUndefined();
 });
 
 test('a nested compactor receives the final parent height exactly once with and without growth', () => {
@@ -131,9 +177,11 @@ test('a nested compactor receives the final parent height exactly once with and 
       { children: [group], h, i: 'outer', snapStep: 2, w: 4 },
     ]);
     const heights: (number | undefined)[] = [];
+    const innerHeights: (number | undefined)[] = [];
     const before: (number | undefined)[] = [];
     const next = growGroupForMove(cards, path, children, {
       compactor: (boxes, { rows }) => {
+        if (boxes[0].i === metric.i) innerHeights.push(rows);
         if (boxes[0].i !== group.i) return boxes;
         heights.push(rows);
         return rows ? boxes.map((box) => ({ ...box, y: rows - box.h })) : [];
@@ -144,6 +192,7 @@ test('a nested compactor receives the final parent height exactly once with and 
       },
     });
     expect(before).toEqual([h]);
+    expect(innerHeights).toEqual([3]);
     expect(heights).toEqual([4]);
     expect(next).toMatchObject([
       { children: [{ children, h: 3, y: 1 }], h: 4 },
@@ -151,15 +200,17 @@ test('a nested compactor receives the final parent height exactly once with and 
   }
 });
 
-test('child compaction during growth cannot push a bounded sibling beyond the old group', () => {
+test('child compaction during growth can reach but not cross the old boundary for a bounded sibling', () => {
   const bounded = { h: 1, i: 'fixed', isBounded: true, w: 1, x: 3, y: 0 };
   const cards = createLayout([{ ...group, children: [metric, bounded] }]);
   const children = [{ ...metric, y: 1 }, bounded];
-  const next = growGroupForMove(cards, ['left'], children, {
-    compactor: (boxes) =>
-      boxes.map((item) => (item.i === bounded.i ? { ...item, y: 2 } : item)),
-  });
-  expect(next).toBeUndefined();
+  const compact = (y: number) =>
+    growGroupForMove(cards, ['left'], children, {
+      compactor: (boxes) =>
+        boxes.map((item) => (item.i === bounded.i ? { ...item, y } : item)),
+    });
+  expect(compact(1)?.[0].children?.[1]).toEqual({ ...bounded, y: 1 });
+  expect(compact(2)).toBeUndefined();
 });
 
 test('a transfer compacts the grown group once with the incoming card in place', () => {
@@ -218,6 +269,125 @@ test('can fit an incoming widget and expand a full group while pushing the next 
   expect(transferItem(items, 'other', { to: ['left'] })).toBe(items);
 });
 
+test('a drop snaps from the receiving origin independently of the source axis and position', () => {
+  const items = createLayout([
+    { ...group, children: [], h: 4 },
+    { dragAxis: 'x', i: 'new', snapStep: 2, x: 5, y: 3 },
+  ]);
+  const moved = transferItem(items, 'new', {
+    position: { x: 1, y: 1 },
+    to: ['left'],
+  });
+  expect(moved[0].children).toMatchObject([{ i: 'new', x: 2, y: 2 }]);
+});
+
+test('automatic transfer keeps edge-aligned positions and relocates out-of-bounds drops', () => {
+  const items = createLayout([
+    { ...group, children: [] },
+    { i: 'new', w: 2 },
+  ]);
+  const options = { autoPlace: true, to: ['left'] };
+  for (const position of [
+    { x: 0, y: 1 },
+    { x: 2, y: 0 },
+    { x: 2, y: 1 },
+  ]) {
+    const moved = transferItem(items, 'new', { ...options, position });
+    expect(moved[0].children).toMatchObject([{ i: 'new', ...position }]);
+  }
+  for (const position of [
+    { x: -1, y: 1 },
+    { x: 3, y: 1 },
+    { x: 2, y: -1 },
+    { x: 2, y: 2 },
+  ]) {
+    const moved = transferItem(items, 'new', { ...options, position });
+    expect(moved[0].children).toMatchObject([{ i: 'new', x: 0, y: 0 }]);
+    expect(transferItem(items, 'new', { position, to: ['left'] })).toBe(items);
+  }
+});
+
+test('vertical packing and wrapping can clear a row for a transfer into a fixed group', () => {
+  const children = [
+    { ...metric, h: 1, w: 1 },
+    { ...metric, h: 1, i: 'second', w: 1, x: 1, y: 1 },
+  ];
+  const items = createLayout([
+    { ...group, children, static: true, w: 2 },
+    { i: 'new', w: 2 },
+  ]);
+  const to = ['left'];
+  expect(transferItem(items, 'new', { autoPlace: true, to })).toBe(items);
+  expect(transferItem(items, 'new', { compactType: 'vertical', to })).toBe(
+    items,
+  );
+  for (const options of [
+    { autoPlace: true, compactType: 'vertical' as const },
+    { autoPlace: true, compactor: fastVerticalCompactor },
+    { compactor: wrapCompactor },
+  ]) {
+    expect(
+      transferItem(items, 'new', { ...options, to })[0].children,
+    ).toMatchObject([
+      children[0],
+      { i: 'second', y: 0 },
+      { i: 'new', x: 0, y: 1 },
+    ]);
+  }
+});
+
+test('automatic placement reports the original neighbors before packing a board that already fits', () => {
+  const items = createLayout([
+    { ...group, children: [{ ...metric, h: 1, y: 1 }] },
+    { h: 2, i: 'new' },
+  ]);
+  const moved = transferItem(items, 'new', {
+    compactType: 'vertical',
+    constrainPosition: (point, { items }) => (items[0].y === 1 ? point : null),
+    to: ['left'],
+  });
+  expect(moved[0].children).toMatchObject([{ y: 0 }, { i: 'new', x: 3, y: 0 }]);
+  const root = [{ ...group, y: 1 }];
+  expect(
+    transferItem(root, metric.i, {
+      compactor: wrapCompactor,
+      constrainPosition: (point, { items }) =>
+        items[0].y === 1 ? point : null,
+      from: ['left'],
+    }),
+  ).toHaveLength(2);
+});
+
+test('an explicit catalog position is adjusted only once', () => {
+  const source = createLayout([{ i: 'new' }]);
+  const plan = planTransfer(
+    source,
+    [],
+    'new',
+    {
+      constrainPosition: ({ x, y }) => ({ x: x + 1, y }),
+      position: { x: 0, y: 0 },
+    },
+    { external: true },
+  );
+  expect(plan?.result[0].x).toBe(1);
+});
+
+test('a wrapped transfer cannot push a bounded child past the original bottom', () => {
+  const children = createLayout([
+    { h: 2, i: 'tall', x: 1, y: 0 },
+    { i: 'bounded', isBounded: true, x: 0, y: 1 },
+  ]);
+  const items = createLayout([{ ...group, children, w: 2 }, { i: 'new' }]);
+  expect(
+    transferItem(items, 'new', {
+      autoPlace: true,
+      compactor: wrapCompactor,
+      to: ['left'],
+    }),
+  ).toBe(items);
+});
+
 test('a bounded group can use the row vacated by the incoming card', () => {
   const child = { h: 1, i: 'b', w: 1, x: 0, y: 0 };
   const cards = [{ children: [child], i: 'g', isBounded: true }, { i: 'a' }];
@@ -264,7 +434,8 @@ test('automatic placement checks the position once against the final group dimen
   const heights: (number | undefined)[] = [];
   const blocked = transferItem(items, 'a', {
     ...options,
-    constrainPosition: (point, { rows }) => {
+    constrainPosition: (point, { items, rows }) => {
+      expect(items).toMatchObject([child]);
       heights.push(rows);
       return rows && rows <= 2 ? point : null;
     },
@@ -321,6 +492,31 @@ test('fits proportional cards to the height a receiving group can actually reach
   }
 });
 
+test('a square receiver against the right edge can expand to the west for a tall card', () => {
+  const receiver = { ...group, aspectRatio: 1, children: [], w: 2, x: 2 };
+  const incoming = { aspectRatio: 0.5, h: 4, i: 'tall' };
+  const options = { autoPlace: true, cols: 4, to: ['left'] };
+  const move = (handle: 'sw' | 'se') => {
+    const items = createLayout(
+      [{ ...receiver, resizeHandles: [handle] }, incoming],
+      options,
+    );
+    return transferItem(items, 'tall', options)[0];
+  };
+  expect(move('sw')).toMatchObject({
+    children: [{ h: 4, w: 2 }],
+    h: 4,
+    w: 4,
+    x: 0,
+  });
+  expect(move('se')).toMatchObject({
+    children: [{ h: 2, w: 1 }],
+    h: 2,
+    w: 2,
+    x: 2,
+  });
+});
+
 test('a fixed parent limits proportional fitting even when only the height would overflow', () => {
   const incoming = { aspectRatio: 1, i: 'a', w: 4 };
   const group = { children: [], h: 2, i: 'g', w: 4, x: 0, y: 2 };
@@ -328,10 +524,10 @@ test('a fixed parent limits proportional fitting even when only the height would
     { children: [group], h: 4, i: 'outer', w: 4 },
     incoming,
   ]);
-  const moved = transferItem(items, 'a', {
-    autoPlace: true,
-    to: ['outer', 'g'],
-  });
+  const options = { autoPlace: true, to: ['outer', 'g'] };
+  const plain = [items[0], { ...items[1], aspectRatio: undefined }];
+  expect(transferItem(plain, 'a', options)).toBe(plain);
+  const moved = transferItem(items, 'a', options);
   expect(moved[0].children?.[0]).toMatchObject({
     children: [{ h: 2, i: 'a', w: 2 }],
     h: 2,
@@ -362,6 +558,206 @@ test('automatic fitting uses the largest proportional card that fits beside exis
   expect(transferItem(items, 'square', { to: ['g'] })).toBe(items);
   expect(items[0].children).toEqual(receiver.children);
   expect(items[1]).toMatchObject({ h: 4, w: 4 });
+});
+
+test('a pointer drop recomputes its position after fitting around occupied rows', () => {
+  const source = createLayout([{ aspectRatio: 1, i: 'square', w: 4 }]);
+  const row = { ...metric, h: 1, w: 4 };
+  const target = createLayout([
+    { ...group, children: [row], h: 3, static: true },
+  ]);
+  const options = { autoPlace: true, to: ['left'] };
+  const widths: number[] = [];
+  const plan = planTransfer(source, target, 'square', options, {
+    positionForSize: ({ w, h }) => {
+      widths.push(w);
+      return { x: 4 - w, y: 3 - h };
+    },
+  });
+  expect(widths).toEqual([3, 2]);
+  expect(plan?.result[0].children).toMatchObject([
+    row,
+    { h: 2, i: 'square', w: 2, x: 2, y: 1 },
+  ]);
+  expect(
+    planTransfer(source, target, 'square', options, {
+      positionForSize: ({ w }) => (w === 2 ? undefined : { x: 0, y: 0 }),
+    }),
+  ).toBeUndefined();
+  expect(
+    planTransfer(source, target, 'square', options, {
+      sourceOptions: { cols: 0 },
+    }),
+  ).toBeUndefined();
+});
+
+test('the pointer sees only sizes that fit the receiving group and the parent edges', () => {
+  const source = createLayout([{ aspectRatio: 1, i: 'square', w: 2 }]);
+  for (const limit of [
+    { isResizable: false },
+    { aspectRatio: 2, x: 2 },
+    { y: 1 },
+  ]) {
+    const target = createLayout([{ children: [], i: 'g', w: 2, ...limit }]);
+    const plan = planTransfer(
+      source,
+      target,
+      'square',
+      {
+        autoPlace: true,
+        cols: 4,
+        rows: 2,
+        to: ['g'],
+      },
+      {
+        positionForSize: ({ w, h }) => {
+          expect([w, h]).toEqual([1, 1]);
+          return { x: 1, y: 0 };
+        },
+      },
+    );
+    expect(plan?.result[0].children).toMatchObject([{ x: 1, y: 0 }]);
+  }
+  const narrow = createLayout([{ children: [], h: 2, i: 'g' }]);
+  expect(
+    planTransfer(
+      source,
+      narrow,
+      'square',
+      {
+        autoPlace: true,
+        constrainSize: () => ({ h: 2, w: 2 }),
+        to: ['g'],
+      },
+      {
+        positionForSize: () => {
+          throw new Error('Rejected sizes have no drop position');
+        },
+      },
+    ),
+  ).toBeUndefined();
+});
+
+test('wrapping alone cannot shrink a square to use a spare column', () => {
+  const receiver = {
+    ...group,
+    children: [{ ...metric, w: 1 }],
+    static: true,
+    w: 2,
+  };
+  const incoming = { aspectRatio: 1, i: 'square', isResizable: true, w: 2 };
+  const items = createLayout([receiver, incoming]);
+  const options = { compactor: wrapCompactor, to: ['left'] };
+  expect(transferItem(items, 'square', options)).toBe(items);
+  expect(
+    transferItem(items, 'square', { ...options, autoPlace: true })[0].children,
+  ).toMatchObject([receiver.children[0], { h: 1, w: 1, x: 1, y: 0 }]);
+  const fixed = createLayout([receiver, { ...incoming, minW: 2 }]);
+  expect(
+    transferItem(fixed, 'square', {
+      ...options,
+      autoPlace: true,
+      position: { x: 0, y: 0 },
+    }),
+  ).toBe(fixed);
+});
+
+test('a vetoed group resize retries only smaller squares and stops when wrapping still overflows', () => {
+  const children = createLayout([
+    { h: 2, i: 'tall' },
+    { i: 'wide', w: 3 },
+  ]);
+  for (const maxH of [4, 6]) {
+    const items = createLayout([
+      { children, h: 3, i: 'g', maxH, w: 4 },
+      { aspectRatio: 1, i: 'square', w: 4 },
+    ]);
+    const widths: number[] = [];
+    const moved = transferItem(items, 'square', {
+      autoPlace: true,
+      compactor: wrapCompactor,
+      constrainSize: (size, { item }) => {
+        if (item.i === 'g') return null;
+        expect(widths).not.toContain(size.w);
+        widths.push(size.w);
+        return size;
+      },
+      to: ['g'],
+    });
+    expect(moved).toBe(items);
+    expect(widths).toEqual(maxH === 4 ? [3, 2] : [2]);
+  }
+});
+
+test('a snapped resize cannot probe past maxH when only a one-cell fit is allowed', () => {
+  const row = { ...metric, h: 1, w: 7 };
+  const items = createLayout([
+    { ...group, aspectRatio: 1, children: [row], maxH: 8, snapStep: 3, w: 8 },
+    { aspectRatio: 1, i: 'square', w: 8 },
+  ]);
+  const moved = transferItem(items, 'square', {
+    autoPlace: true,
+    constrainSize: (size) => (size.w === 1 ? size : null),
+    to: ['left'],
+  });
+  expect(moved[0].children).toMatchObject([
+    row,
+    { h: 1, i: 'square', w: 1, x: 7, y: 0 },
+  ]);
+});
+
+test('a growing group can push a wide neighbor past a blocked row', () => {
+  const grid = { cols: 3, rows: 7 };
+  const items = createLayout(
+    [
+      { children: [], h: 1, i: 'g', w: 1, x: 1, y: 0 },
+      { h: 1, i: 'wide', w: 2, x: 0, y: 1 },
+      { h: 2, i: 'left', w: 1, x: 0, y: 4 },
+      { aspectRatio: 1 / 7, h: 7, i: 'tall', w: 1, x: 2, y: 0 },
+    ],
+    grid,
+  );
+  // At height five the wide card would push the left card off the board.
+  // At height six it clears the left card and fits in the last row.
+  const moved = transferItem(items, 'tall', {
+    ...grid,
+    autoPlace: true,
+    to: ['g'],
+  });
+  expect(moved).toMatchObject([
+    { children: [{ h: 6, i: 'tall' }], h: 6, i: 'g' },
+    { i: 'wide', y: 6 },
+    { i: 'left', y: 4 },
+  ]);
+});
+
+test('probes use the vacated rows for bounded neighbors without running group rules', () => {
+  const heights: number[] = [];
+  const items = createLayout([
+    {
+      children: [{ ...metric, h: 1 }],
+      constraints: [
+        {
+          constrainSize: (size) => {
+            heights.push(size.h);
+            return size;
+          },
+        },
+      ],
+      i: 'g',
+      w: 3,
+      x: 0,
+      y: 0,
+    },
+    { i: 'below', isBounded: true, x: 0, y: 1 },
+    { aspectRatio: 1, i: 'square', w: 3, x: 3, y: 0 },
+  ]);
+  const moved = transferItem(items, 'square', { autoPlace: true, to: ['g'] });
+  expect(moved).toMatchObject([
+    { children: [{ i: metric.i }, { i: 'square', w: 1, y: 1 }], h: 2 },
+    { y: 2 },
+  ]);
+  expect(heights).toEqual([4, 2]);
 });
 
 test('a smaller proportional fit can still use available growth and obey size constraints', () => {
@@ -511,6 +907,8 @@ test('a bounded neighbor can also move into the vacated row', () => {
 test('prevents cycles, unknown paths, duplicate IDs and forbidden moves', () => {
   const target = { ...group, i: 'right', x: 4 };
   const items = createLayout([group, target]);
+  expect(transferItem(items, 'missing', { from: ['left'] })).toBe(items);
+  expect(transferItem(items, 'orders', { from: ['missing'] })).toBe(items);
   expect(transferItem(items, 'left', { autoPlace: true, to: ['left'] })).toBe(
     items,
   );
@@ -520,7 +918,11 @@ test('prevents cycles, unknown paths, duplicate IDs and forbidden moves', () => 
   expect(
     transferItem(items, 'orders', {
       autoPlace: true,
+      constrainPosition: () => {
+        throw new Error('A duplicate must be rejected before placement');
+      },
       from: ['left'],
+      position: { x: 0, y: 0 },
       to: ['right'],
     }),
   ).toBe(items);
@@ -538,6 +940,39 @@ test('prevents cycles, unknown paths, duplicate IDs and forbidden moves', () => 
       transferItem(fixed, 'other', { autoPlace: true, to: ['left'] }),
     ).toBe(fixed);
   }
+});
+
+test('same paths and malformed transfers leave both grids untouched', () => {
+  const items = [group];
+  for (const options of [
+    { to: ['left'] },
+    { to: null },
+    { from: null },
+    { autoPlace: 1 },
+    { position: null },
+    { position: { x: 0, y: -0.5 } },
+    { position: { x: -0.5, y: 0 } },
+  ] as unknown as TransferOptions[]) {
+    expect(
+      transferItem(items, metric.i, {
+        autoPlace: true,
+        from: ['left'],
+        ...options,
+      }),
+    ).toBe(items);
+  }
+});
+
+test('transfer propagates errors from application rules', () => {
+  const error = new Error('Position rule failed');
+  expect(() =>
+    transferItem([group], metric.i, {
+      constrainPosition: () => {
+        throw error;
+      },
+      from: ['left'],
+    }),
+  ).toThrow(error);
 });
 
 test('a transfer to an ancestor preserves the updated branch and other children', () => {

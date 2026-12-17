@@ -11,7 +11,7 @@ import {
   ratioSize,
   validConstraints,
 } from './constraints.js';
-import { locked, sweep } from './packing.js';
+import { locked } from './packing.js';
 import { fillGaps } from './placement.js';
 import {
   compactLayout,
@@ -21,7 +21,7 @@ import {
   isWrapCompactor,
   validPolicy,
 } from './policy.js';
-import { fitPixelSpans } from './reservations.js';
+import { validateReservations } from './reservations.js';
 import type { LayoutInput, LayoutItem, ResizeHandle } from './types.js';
 
 export { insertExternal } from './collisions.js';
@@ -167,17 +167,13 @@ export function buildLayout<T extends object>(
     if (item.x != null && item.y != null) placed.push(card);
     return card;
   });
-  if (
-    !policy.allowOverlap &&
-    placed.length > 1 &&
-    !sweep(placed, null) &&
-    !(policy.cellSize && fitPixelSpans(items, layout, placed, policy.cellSize))
-  )
-    throw new RangeError('Overlapping layout positions');
+  if (!policy.allowOverlap)
+    validateReservations(items, layout, placed, policy.cellSize);
   // First-fit placement can put a later narrow card ahead of a wider one.
   // Keep the authored order available to a row-wrapping compactor.
   const autoOrder =
     !!policy.compactor &&
+    !getCompactType(policy) &&
     items.every(
       (item, index) =>
         locked(layout[index]) || (item.x === undefined && item.y === undefined),
@@ -229,35 +225,34 @@ export function calculateLayout<T extends object>(
 ): LayoutChange<T> {
   const { cols = defaultColumns, rows } = options;
   const source = items[index];
-  const unchanged = { dx: 0, dy: 0, items };
+  const change = { dx: 0, dy: 0, items };
   if (
     !source ||
     source.static ||
     !validPolicy(options) ||
     !validConstraints(source) ||
     cols < source.x + source.w ||
-    (rows !== undefined && rows < source.y + source.h) ||
+    (rows ?? Number.MAX_SAFE_INTEGER) < source.y + source.h ||
     (handle !== undefined && !directions.includes(handle)) ||
     !Number.isSafeInteger(dx) ||
     !Number.isSafeInteger(dy)
   )
-    return unchanged;
+    return change;
   const bottom = options.boundedRows ?? countRows(items);
-  const height = rows ?? (source.isBounded ? bottom : Number.MAX_SAFE_INTEGER);
   const grid = {
     ...options,
     cols,
     rows: rows ?? (source.isBounded ? bottom : undefined),
   };
+  const height = grid.rows ?? Number.MAX_SAFE_INTEGER;
   let { x, y, w, h } = source;
   // Preserve clamped raw deltas for keyboard input. Several single-cell
   // presses may add up to one step or cross a rejected position.
-  const change = { dx: 0, dy: 0, items };
   if (!handle) {
-    if (source.isDraggable === false) return unchanged;
+    if (source.isDraggable === false) return change;
     x = clamp(x + dx, 0, cols - w);
     y = clamp(y + dy, 0, height - h);
-    if (x === source.x && y === source.y) return unchanged;
+    if (x === source.x && y === source.y) return change;
     change.dx = x - source.x;
     change.dy = y - source.y;
     const position = constrainPosition(source, items, { x, y }, grid);
@@ -268,7 +263,7 @@ export function calculateLayout<T extends object>(
       source.isResizable === false ||
       (source.resizeHandles && !source.resizeHandles.includes(handle))
     )
-      return unchanged;
+      return change;
     const west = handle.includes('w');
     const north = handle.includes('n');
     const bounds = limits(
@@ -281,7 +276,7 @@ export function calculateLayout<T extends object>(
       w = clamp(w + (west ? -dx : dx), minW, maxW);
     if (north || handle.includes('s'))
       h = clamp(h + (north ? -dy : dy), minH, maxH);
-    if (w === source.w && h === source.h) return unchanged;
+    if (w === source.w && h === source.h) return change;
     change.dx = west ? source.w - w : w - source.w;
     change.dy = north ? source.h - h : h - source.h;
     // Reaching the same limit again cannot change the collision chain.
@@ -317,7 +312,7 @@ export function calculateLayout<T extends object>(
     target,
     bottom,
     options,
-    handle ? 'resize' : 'drag',
+    handle ?? 'drag',
   );
   return change;
 }

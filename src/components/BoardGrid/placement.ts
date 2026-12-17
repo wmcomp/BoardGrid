@@ -1,5 +1,10 @@
 import { compactorDirection, defaultColumns } from './constant.js';
-import { constrainSize, limits, ratioGeometry } from './constraints.js';
+import {
+  constrainSize,
+  lastFit,
+  limits,
+  ratioGeometry,
+} from './constraints.js';
 import { locked, validBox } from './packing.js';
 import { type Compactor, type GridOptions, overlaps } from './policy.js';
 import type { LayoutInput, LayoutItem } from './types.js';
@@ -53,16 +58,16 @@ function byBottom(a: Box, b: Box) {
   return a.y + a.h - (b.y + b.h);
 }
 
-// Obstacles ending at or above the search row can never block this card.
+// The first obstacle ending below y lies in [start, start + span].
+// Retain half the span on either branch. Array lengths fit in 32 unsigned bits.
 function firstBelow(placed: Box[], y: number) {
-  let low = 0;
-  let high = placed.length;
-  while (low < high) {
-    const mid = Math.floor((low + high) / 2);
-    if (placed[mid].y + placed[mid].h <= y) low = mid + 1;
-    else high = mid;
+  let start = 0;
+  for (let span = placed.length; span; span >>>= 1) {
+    const half = span >>> 1;
+    const item = placed[start + half];
+    if (item.y + item.h <= y) start += span - half;
   }
-  return low;
+  return start;
 }
 
 function reserve(placed: Box[], item: Box) {
@@ -84,10 +89,11 @@ function placeFirstFree<T extends Box>(
   let y = previous?.y ?? item.y;
   let startX = previous ? previous.x + previous.w : item.x;
   let rowStart = firstBelow(placed, y);
-  while (y + item.h <= rows) {
-    let nextY = startX === item.x ? Infinity : y + 1;
+  for (let nextY: number; y + item.h <= rows; y = nextY) {
+    nextY = previous ? previous.y + 1 : Infinity;
+    previous = undefined;
     let columnStart = rowStart;
-    for (let x = startX; x <= lastX; ) {
+    for (let x = startX, nextX: number; x <= lastX; x = nextX) {
       const box = { h: item.h, w: item.w, x, y };
       // Only skip obstacles to the left until the next row starts.
       while (
@@ -98,16 +104,15 @@ function placeFirstFree<T extends Box>(
       let index = columnStart;
       while (index < placed.length && !overlaps(box, placed[index])) index++;
       const hit = placed[index];
-      if (!hit) return x === item.x && y === item.y ? item : { ...item, x, y };
-      x = hit.x + hit.w;
+      nextX = hit ? hit.x + hit.w : x;
+      if (nextX <= x)
+        return x === item.x && y === item.y ? item : { ...item, x, y };
       nextY = Math.min(nextY, hit.y + hit.h);
     }
-    if (!Number.isFinite(nextY)) break;
-    y = nextY;
     startX = item.x;
     while (
       rowStart < placed.length &&
-      placed[rowStart].y + placed[rowStart].h <= y
+      placed[rowStart].y + placed[rowStart].h <= nextY
     )
       rowStart++;
   }
@@ -116,8 +121,10 @@ function placeFirstFree<T extends Box>(
 
 const wrapRows: Compactor = (
   items,
-  { cols, rows = Number.MAX_SAFE_INTEGER, autoOrder },
+  { cols, rows: limit = Infinity, autoOrder },
 ) => {
+  // Keep the search bound finite even when the compactor is called directly.
+  const rows = Math.min(limit, Number.MAX_SAFE_INTEGER);
   const pins = items.filter(locked).sort(byBottom);
   const order = items.map((_, i) => i).filter((i) => !locked(items[i]));
   if (!autoOrder) {
@@ -165,36 +172,30 @@ export function fitProportionalCard<T extends object>(
   rows: number,
 ) {
   const ratio = ratioGeometry(card.aspectRatio, grid.cellSize);
-  if (!ratio || card.isResizable === false) return;
+  if (!ratio) return;
   const byWidth = ratio.stepRatio >= 1;
   const bounds = limits(card, proposed.w, Math.min(proposed.h, rows));
-  let low = byWidth ? bounds.minW : bounds.minH;
-  let high = byWidth ? bounds.maxW : bounds.maxH;
+  const min = byWidth ? bounds.minW : bounds.minH;
+  const max = byWidth ? bounds.maxW : bounds.maxH;
   const obstacles = [...items].sort(byBottom);
-  let best: Pick<Box, 'w' | 'h'> | undefined;
-  while (low <= high) {
-    const side = low + Math.floor((high - low) / 2);
-    const request = byWidth ? { h: card.h, w: side } : { h: side, w: card.w };
-    const size = constrainSize(card, items, request, bounds, {
+  const request = (side: number) =>
+    byWidth ? { h: card.h, w: side } : { h: side, w: card.w };
+  const best = lastFit(min - 1, max, (side) => {
+    const size = constrainSize(card, items, request(side), bounds, {
       cellSize: grid.cellSize,
       cols: grid.cols,
       skipConstraints: true,
     });
-    if (
-      size &&
-      placeFirstFree(
-        { ...card, ...size, x: 0, y: 0 },
-        obstacles,
-        rows,
-        grid.cols - size.w,
-      )
-    ) {
-      best = request;
-      low = side + 1;
-    } else high = side - 1;
-  }
-  if (!best) return;
-  const size = constrainSize(card, items, best, bounds, grid);
+    if (!size) return false;
+    return !!placeFirstFree(
+      { ...card, ...size, x: 0, y: 0 },
+      obstacles,
+      rows,
+      grid.cols - size.w,
+    );
+  });
+  if (best < min) return;
+  const size = constrainSize(card, items, request(best), bounds, grid);
   if (size) return { ...card, ...size };
 }
 
@@ -212,7 +213,7 @@ export function fillGaps<T extends object>(
   for (const [index, card] of layout.entries()) {
     const { x, y } = items[index];
     if (x != null && y != null) continue;
-    const key = `${card.w},${card.h},${x ?? '*'},${card.y}`;
+    const key = `${card.w},${card.h},${x},${card.y}`;
     const free = placeFirstFree(
       card,
       placed,

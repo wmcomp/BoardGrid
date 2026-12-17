@@ -59,8 +59,7 @@ function metrics({
 
   // Match .boardGrid and .uniformGaps, including their narrow-width limit.
   const gapX = Math.max(0, Math.min(x, inner / cols - 12));
-  const shortHeaders =
-    rowHeight && collapsedGroupHeight && collapsedGroupHeight < rowHeight;
+  const shortHeaders = (collapsedGroupHeight ?? Infinity) < (rowHeight ?? 0);
   const gapY = x === y && !shortHeaders ? gapX : y;
   const stepX = (inner + gapX) / cols;
   const cell = {

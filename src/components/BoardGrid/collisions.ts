@@ -7,7 +7,7 @@ import {
   isWrapCompactor,
   overlaps,
 } from './policy.js';
-import type { LayoutItem } from './types.js';
+import type { LayoutItem, ResizeHandle } from './types.js';
 
 export type CollisionOptions = GridOptions & {
   /** During a widget gesture, groups must remain available as drop targets. */
@@ -19,8 +19,8 @@ function reorderHorizontally<T extends object>(
   others: LayoutItem<T>[],
   source: LayoutItem<T>,
   target: LayoutItem<T>,
+  right: boolean,
 ) {
-  const right = target.x > source.x;
   const row = others.filter(
     (item) =>
       item.y === source.y &&
@@ -50,9 +50,9 @@ function reorderVertically<T extends object>(
   others: LayoutItem<T>[],
   source: LayoutItem<T>,
   target: LayoutItem<T>,
+  down: boolean,
   keepGroupTargets: boolean,
 ) {
-  const down = target.y > source.y;
   const path = {
     h: source.h + Math.abs(target.y - source.y),
     w: source.w,
@@ -73,36 +73,24 @@ function reorderVertically<T extends object>(
   return moved;
 }
 
-function reorder<T extends object>(
+function canReorder<T extends object>(
   others: LayoutItem<T>[],
-  source: LayoutItem<T>,
-  target: LayoutItem<T>,
-  keepGroupTargets: boolean,
+  moved: Map<string, LayoutItem<T>>,
 ) {
-  const moved =
-    source.y === target.y
-      ? reorderHorizontally(others, source, target)
-      : source.x === target.x
-        ? reorderVertically(others, source, target, keepGroupTargets)
-        : null;
-  if (!moved) return null;
   // Different card sizes can cause collisions outside the drag path.
   const stationary = others.filter((item) => !moved.has(item.i));
   // Keep a short drag linear. For long paths, validate all positions in one sweep.
   const count = others.length + 1;
   if (stationary.length * moved.size > count * Math.log2(count)) {
-    return sweep([...stationary, ...moved.values()], null) ? moved : null;
+    return sweep([...stationary, ...moved.values()], null) !== null;
   }
   for (const item of moved.values()) {
-    if (stationary.some((other) => overlaps(item, other))) return null;
+    if (stationary.some((other) => overlaps(item, other))) return false;
   }
-  return moved;
+  return true;
 }
 
-// A wide chart cannot move into one of two smaller cards' slots alone.
-// Exchange the adjacent rows (or columns) together, within their original
-// rectangle. This works even when the grid has no spare rows.
-function exchange<T extends object>(
+function reorder<T extends object>(
   others: LayoutItem<T>[],
   source: LayoutItem<T>,
   target: LayoutItem<T>,
@@ -110,7 +98,6 @@ function exchange<T extends object>(
   keepGroupTargets: boolean,
 ) {
   const neighbor = hits[0];
-  if (!neighbor) return null;
   const protectedGroup = (item: LayoutItem<T>) =>
     keepGroupTargets && !source.children && item.children;
   if (source.x !== target.x && source.y !== target.y) {
@@ -131,17 +118,26 @@ function exchange<T extends object>(
 
   const horizontal = source.y === target.y;
   const axis = horizontal ? 'x' : 'y';
+  const delta = target[axis] - source[axis];
+  const sign = Math.sign(delta);
+  const forward = sign === 1;
+  const reordered = horizontal
+    ? reorderHorizontally(others, source, target, forward)
+    : reorderVertically(others, source, target, forward, keepGroupTargets);
+  if (reordered && canReorder(others, reordered)) return reordered;
+
+  // A wide chart cannot move into just one of two smaller slots.
+  // Exchange adjacent rows or columns together inside their rectangle.
   const size = horizontal ? 'w' : 'h';
   const cross = horizontal ? 'y' : 'x';
   const breadth = horizontal ? 'h' : 'w';
-  const sign = target[axis] > source[axis] ? 1 : -1;
-  const adjacent =
-    sign > 0 ? source[axis] + source[size] : source[axis] - neighbor[size];
-  if (Math.abs(target[axis] - source[axis]) > neighbor[size]) return null;
+  if (!neighbor || Math.abs(delta) > neighbor[size]) return null;
+  const adjacent = forward
+    ? source[axis] + source[size]
+    : source[axis] - neighbor[size];
   let start = source[cross];
   let end = start + source[breadth];
   for (const item of hits) {
-    if (item[axis] !== adjacent || item[size] !== neighbor[size]) return null;
     start = Math.min(start, item[cross]);
     end = Math.max(end, item[cross] + item[breadth]);
   }
@@ -201,7 +197,7 @@ export function resolveCollisions<T extends object>(
   target: LayoutItem<T>,
   bottom: number,
   options: CollisionOptions,
-  action: 'drag' | 'resize' | 'insert',
+  action: 'drag' | 'insert' | ResizeHandle,
 ) {
   const {
     rows,
@@ -219,8 +215,7 @@ export function resolveCollisions<T extends object>(
     !preventCollision &&
     action === 'drag' &&
     (hits.length || source.x === target.x)
-      ? (reorder(others, source, target, keepGroupTargets) ??
-        exchange(others, source, target, hits, keepGroupTargets))
+      ? reorder(others, source, target, hits, keepGroupTargets)
       : null;
   // A vertical collision chain only determines the reading order for wrap.
   // Its temporary rows must not reject an edit that fits after wrapping.

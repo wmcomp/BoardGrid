@@ -12,6 +12,9 @@ dist/
 
 # Profile
 .rspack-profile-*/
+/.stryker-tmp/
+/reports/mutation/
+/reports/stryker-incremental.json
 
 # IDE
 .vscode/*

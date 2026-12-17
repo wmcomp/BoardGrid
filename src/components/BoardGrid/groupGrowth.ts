@@ -1,4 +1,4 @@
-import { constrainSize, growthDelta, limits } from './constraints.js';
+import { constrainSize, growthDelta, lastFit, limits } from './constraints.js';
 import { calculateLayout, countRows, type GridOptions } from './layout.js';
 import {
   findGrid,
@@ -63,9 +63,7 @@ export function groupGrowth<T extends object>(
         skipConstraints: true,
         snapStep: step,
       };
-      let height = group.h;
-      while (height < limit) {
-        const end = height + Math.ceil((limit - height) / 2);
+      return lastFit(group.h, limit, (end) => {
         const { items } = calculateLayout(
           parent.items,
           parent.index,
@@ -74,10 +72,8 @@ export function groupGrowth<T extends object>(
           probe,
           handle,
         );
-        if (items[parent.index].h >= end) height = end;
-        else limit = end - 1;
-      }
-      return height;
+        return items[parent.index].h >= end;
+      });
     },
     resize(end: number, children?: LayoutItem<T>[]) {
       // A move has already resolved sibling collisions. Give the resize
@@ -112,9 +108,10 @@ export function groupGrowth<T extends object>(
       );
       const result = resized[parent.index];
       if (result.h < end) return;
+      // Only a local move has already packed the children at this point.
+      const movedChildren = children && result.children;
       if (
-        children &&
-        result.children?.some(
+        movedChildren?.some(
           (child) => child.isBounded && child.y + child.h > group.h,
         )
       )
@@ -135,7 +132,7 @@ export function growGroupForMove<T extends object>(
   let parent = findGrid(root, path, options)?.parent;
   if (!parent) return;
   let next = children;
-  while (parent) {
+  for (; parent; parent = parent.parent) {
     const group = parent.items[parent.index];
     const end = countRows(next);
     if (end <= group.h) {
@@ -147,7 +144,6 @@ export function growGroupForMove<T extends object>(
     const resized = groupGrowth(parent, root, options)?.resize(end, next);
     if (!resized) return;
     next = resized;
-    parent = parent.parent;
   }
   return next;
 }

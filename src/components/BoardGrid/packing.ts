@@ -19,16 +19,32 @@ export function validBox({ x, y, w, h }: Pick<GridBox, 'x' | 'y' | 'w' | 'h'>) {
   );
 }
 
+// Consecutive endpoints delimit one interval regardless of its physical width.
+export function compressEdges(boundaries: Set<number>) {
+  const offsets = new Map(
+    [...boundaries].sort((a, b) => a - b).map((value, index) => [value, index]),
+  );
+  // Callers collect both endpoints of every interval before indexing them.
+  const offset = (boundary: number) => offsets.get(boundary) as number;
+  return { offset, spans: offsets.size - 1 };
+}
+
+// DataView checks both reads and writes against the backing buffer.
+function edgeOffset(index: number) {
+  return index * Float64Array.BYTES_PER_ELEMENT;
+}
+
+function edgeBuffer(length: number) {
+  return new DataView(new ArrayBuffer(edgeOffset(length)));
+}
+
 // Store maximum edges over half-open intervals between adjacent coordinates.
 // A partial query sees updates covering the whole node plus matching children.
 // A full query can use the cached maximum including all descendants.
 export function edgeIndex(boundaries: Set<number>) {
-  const offsets = new Map(
-    [...boundaries].sort((a, b) => a - b).map((value, index) => [value, index]),
-  );
-  const spans = offsets.size - 1;
-  const covered = new Float64Array(4 * spans);
-  const highest = new Float64Array(4 * spans);
+  const { offset, spans } = compressEdges(boundaries);
+  const covered = edgeBuffer(4 * spans);
+  const highest = edgeBuffer(4 * spans);
 
   function query(
     start: number,
@@ -37,10 +53,11 @@ export function edgeIndex(boundaries: Set<number>) {
     from = 0,
     to = spans,
   ): number {
-    if (start <= from && to <= end) return highest[node];
+    const at = edgeOffset(node);
+    if (start <= from && to <= end) return highest.getFloat64(at, true);
     const mid = Math.floor((from + to) / 2);
     return Math.max(
-      covered[node],
+      covered.getFloat64(at, true),
       start < mid ? query(start, end, 2 * node, from, mid) : 0,
       mid < end ? query(start, end, 2 * node + 1, mid, to) : 0,
     );
@@ -54,9 +71,14 @@ export function edgeIndex(boundaries: Set<number>) {
     from = 0,
     to = spans,
   ) {
-    highest[node] = Math.max(highest[node], edge);
+    const at = edgeOffset(node);
+    highest.setFloat64(at, Math.max(highest.getFloat64(at, true), edge), true);
     if (start <= from && to <= end) {
-      covered[node] = Math.max(covered[node], edge);
+      covered.setFloat64(
+        at,
+        Math.max(covered.getFloat64(at, true), edge),
+        true,
+      );
       return;
     }
     const mid = Math.floor((from + to) / 2);
@@ -64,7 +86,7 @@ export function edgeIndex(boundaries: Set<number>) {
     if (mid < end) add(start, end, edge, 2 * node + 1, mid, to);
   }
 
-  return { add, offsets, query };
+  return { add, offset, query };
 }
 
 // Stable counting sort for dense coordinates. Sparse coordinates use the
@@ -81,12 +103,15 @@ function sweepOrder(
       .map((_, i) => i)
       .sort((a, b) => position(items[a]) - position(items[b]));
   }
-  const ends = new Uint32Array(maximum + 1);
-  for (const item of items) ends[position(item)]++;
-  for (let i = 1; i < ends.length; i++) ends[i] += ends[i - 1];
+  const starts = new Uint32Array(maximum + 1);
+  for (const item of items) starts[position(item)]++;
+  // Each bucket starts after the items counted so far. Fill it in input
+  // order so ties stay stable.
   const order = new Uint32Array(items.length);
-  for (let i = items.length - 1; i >= 0; i--)
-    order[--ends[position(items[i])]] = i;
+  let total = 0;
+  for (let i = 0; total < order.length; i++)
+    [starts[i], total] = [total, total + starts[i]];
+  for (let i = 0; i < total; i++) order[starts[position(items[i])]++] = i;
   return order;
 }
 
@@ -100,15 +125,18 @@ function sparseEdges(items: readonly GridBox[], horizontal: boolean) {
 }
 
 function denseEdges(lanes: number) {
-  const edges = new Float64Array(lanes);
+  const edges = edgeBuffer(lanes);
   return {
     add(start: number, end: number, edge: number) {
-      for (let i = start; i < end; i++) edges[i] = edge;
+      for (let i = start; i < end; i += Float64Array.BYTES_PER_ELEMENT)
+        edges.setFloat64(i, edge, true);
     },
-    offsets: undefined,
+    offset: edgeOffset,
     query(start: number, end: number) {
-      let limit = 0;
-      for (let i = start; i < end; i++) limit = Math.max(limit, edges[i]);
+      const stride = Float64Array.BYTES_PER_ELEMENT;
+      let limit = edges.getFloat64(start, true);
+      for (let i = start + stride; i < end; i += stride)
+        limit = Math.max(limit, edges.getFloat64(i, true));
       return limit;
     },
   };
@@ -151,7 +179,7 @@ export function sweep<T extends GridBox>(
   const order = sorted
     ? undefined
     : sweepOrder(items, horizontal, maximum, budget);
-  const edges =
+  const { add, offset, query } =
     lanes <= budget && work <= budget
       ? denseEdges(lanes)
       : sparseEdges(items, horizontal);
@@ -161,10 +189,9 @@ export function sweep<T extends GridBox>(
     const item = items[index];
     const first = horizontal ? item.y : item.x;
     const last = first + (horizontal ? item.h : item.w);
-    const start = edges.offsets ? edges.offsets.get(first) : first;
-    const end = edges.offsets ? edges.offsets.get(last) : last;
-    if (start === undefined || end === undefined || end <= start) return null;
-    const limit = edges.query(start, end);
+    const start = offset(first);
+    const end = offset(last);
+    const limit = query(start, end);
     const original = horizontal ? item.x : item.y;
     if (limit > original) return null;
     const position = direction && !locked(item) ? limit : original;
@@ -172,7 +199,7 @@ export function sweep<T extends GridBox>(
       result[index] = horizontal
         ? { ...item, x: position }
         : { ...item, y: position };
-    edges.add(start, end, position + (horizontal ? item.w : item.h));
+    add(start, end, position + (horizontal ? item.w : item.h));
   }
   return result ?? items;
 }

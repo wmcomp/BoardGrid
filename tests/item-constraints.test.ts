@@ -1,4 +1,4 @@
-import { describe, expect, rs, test } from '@rstest/core';
+import { describe, expect, test } from '@rstest/core';
 import {
   createLayout,
   type GridCellSize,
@@ -6,6 +6,7 @@ import {
   type LayoutInput,
   transferItem,
   updateLayout,
+  wrapCompactor,
 } from '../src/components/BoardGrid/core';
 
 describe('item constraints', () => {
@@ -60,7 +61,9 @@ describe('item constraints', () => {
   });
 
   test('vetoes short-circuit the chain and final results cannot bypass built-in bounds', () => {
-    const skipped = rs.fn(() => null);
+    const skipped = () => {
+      throw new Error('A veto must stop the constraint chain');
+    };
     const items = createLayout([
       {
         constraints: [
@@ -72,7 +75,6 @@ describe('item constraints', () => {
     ]);
     expect(updateLayout(items, 'a', 1, 0)).toBe(items);
     expect(updateLayout(items, 'a', 1, 0, {}, 'e')).toBe(items);
-    expect(skipped).not.toHaveBeenCalled();
     const invalid = createLayout([
       {
         constraints: [
@@ -123,14 +125,68 @@ describe('item constraints', () => {
     expect(items[0].h).toBe(1);
   });
 
+  test('a gap lost to row wrapping does not trigger a resize rule for an unchanged card', () => {
+    const items = createLayout([
+      { aspectRatio: 1, i: 'a' },
+      {
+        children: [
+          { h: 1, i: 'short', w: 1, x: 0, y: 0 },
+          { h: 2, i: 'tall', w: 1, x: 1, y: 0 },
+        ],
+        h: 2,
+        i: 'g',
+        static: true,
+        w: 2,
+      },
+    ]);
+    const moved = transferItem(items, 'a', {
+      autoPlace: true,
+      compactor: wrapCompactor,
+      constrainSize: () => {
+        throw new Error('A single cell cannot shrink any further');
+      },
+      to: ['g'],
+    });
+    expect(moved).toBe(items);
+  });
+
+  test('a veto of the fitted card stops the transfer before trying a smaller slot', () => {
+    const items = createLayout([
+      { aspectRatio: 1, h: 6, i: 'a', w: 2 },
+      {
+        children: [{ h: 3, i: 'pin', w: 2, x: 0, y: 1 }],
+        h: 4,
+        i: 'g',
+        w: 2,
+      },
+    ]);
+    const attempts: number[] = [];
+    const moved = transferItem(items, 'a', {
+      autoPlace: true,
+      constrainSize: (size, { item }) => {
+        if (item.i === 'g') return size;
+        attempts.push(size.h);
+        return null;
+      },
+      rows: 6,
+      to: ['g'],
+    });
+    expect(moved).toBe(items);
+    expect(attempts).toEqual([2]);
+  });
+
   test('rejects malformed rules and pixel ratios before editing', () => {
     for (const input of [
       { constraints: null },
       { constraints: {} },
       { constraints: [{}] },
       { constraints: [null] },
+      {
+        constraints: [Object.assign(() => null, { constrainSize: () => null })],
+      },
       { constraints: [{ constrainPosition: true }] },
       { constraints: [{ constrainSize: 'resize' }] },
+      { aspectRatio: null },
       { aspectRatio: {} },
       { aspectRatio: { pixels: -1 } },
       { aspectRatio: { pixels: Infinity } },
@@ -200,6 +256,8 @@ describe('pixel aspect ratio', () => {
       [
         { aspectRatio, i: 'wide', w: 4 },
         { aspectRatio, h: 4, i: 'tall' },
+        { aspectRatio, i: 'two-cols', w: 2 },
+        { aspectRatio, h: 2, i: 'two-rows' },
         { aspectRatio, h: 1, i: 'fixed', w: 4 },
         { aspectRatio: 16 / 9, i: 'cells', w: 4 },
       ],
@@ -209,6 +267,8 @@ describe('pixel aspect ratio', () => {
     expect(layout.map(({ w, h }) => [w, h])).toEqual([
       [4, 5],
       [3, 4],
+      [2, 3],
+      [2, 2],
       [4, 1],
       [4, 2],
     ]);
@@ -219,6 +279,11 @@ describe('pixel aspect ratio', () => {
         itemsPerRow: 2,
       })[0],
     ).toMatchObject({ h: 5, w: 4 });
+    expect(
+      createLayout([{ aspectRatio, i: 'wide', w: 4 }], {
+        cellSize: { ...cellSize, gapX: 0, gapY: 0 },
+      })[0],
+    ).toMatchObject({ h: 6, w: 4 });
   });
 
   test('uses provisional dimensions before measurement and rejects invalid measurements', () => {
@@ -235,6 +300,8 @@ describe('pixel aspect ratio', () => {
     ]);
     for (const invalid of [
       { width: 0 },
+      { width: Infinity },
+      { height: 0 },
       { height: NaN },
       { gapX: -1 },
       { gapY: Infinity },
@@ -265,6 +332,9 @@ describe('pixel aspect ratio', () => {
         y: 2,
       },
     );
+    expect(
+      updateLayout(items, 'a', -1, 2, { cellSize }, 'se')[0],
+    ).toMatchObject({ h: 7, w: 5 });
     const limited = createLayout(
       [{ aspectRatio, i: 'a', maxH: 7, snapStep: 2, w: 2 }],
       { cellSize },

@@ -42,6 +42,7 @@
 	],
 	"scripts": {
 		"bench": "npm run build:lib && node tests/benchmark.ts",
+		"bench:core": "npm run build:lib && node tests/benchmark-core.ts && npm run test:performance",
 		"build": "rsbuild build",
 		"build:lib": "rsbuild build --config rsbuild.lib.config.ts && tsc -p tsconfig.lib.json",
 		"check": "biome check --write",
@@ -54,7 +55,9 @@
 		"test": "rstest",
 		"test:browser": "npm run build && npm run build:lib && node --test tests/browser.ts",
 		"test:compatibility": "npm run build && npm run build:lib && node --test tests/browser/compatibility.ts",
+		"test:mutation": "stryker run",
 		"test:package": "node --test tests/package.ts",
+		"test:performance": "vitest run --config vitest.mutation.config.ts core-bounds core-cascade-cost core-fast-paths core-packing-cost core-search-cost",
 		"test:watch": "rstest --watch",
 		"typecheck": "tsc --noEmit && tsc --noEmit -p tests"
 	},
@@ -72,6 +75,8 @@
 		"@rsbuild/core": "^2.3.10",
 		"@rsbuild/plugin-react": "^2.1.1",
 		"@rstest/core": "^0.12.6",
+		"@stryker-mutator/core": "^10.1.1",
+		"@stryker-mutator/vitest-runner": "^10.1.1",
 		"@testing-library/dom": "^10.4.2",
 		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/react": "^16.3.3",
@@ -83,7 +88,8 @@
 		"playwright-core": "^1.66.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
-		"typescript": "npm:@typescript/typescript6@^6.0.2"
+		"typescript": "npm:@typescript/typescript6@^6.0.2",
+		"vitest": "^5.1.2"
 	},
 	"peerDependencies": {
 		"react": "^19.0.0",

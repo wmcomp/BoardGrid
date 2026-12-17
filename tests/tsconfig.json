@@ -7,5 +7,10 @@
 		"types": ["@testing-library/jest-dom", "node"]
 	},
 	"extends": "../tsconfig.json",
-	"include": ["./", "../src/env.d.ts", "../rstest.setup.ts"]
+	"include": [
+		"./",
+		"../src/env.d.ts",
+		"../rstest.setup.ts",
+		"../vitest.mutation.config.ts"
+	]
 }

@@ -56,12 +56,11 @@ export function rebuildLayout<T extends object>(
   parent: GridParent<T> | undefined,
   children: LayoutItem<T>[],
 ) {
-  while (parent) {
+  for (; parent; parent = parent.parent) {
     const { index, items } = parent;
     const next = [...items];
     next[index] = { ...items[index], children };
     children = next;
-    parent = parent.parent;
   }
   return children;
 }

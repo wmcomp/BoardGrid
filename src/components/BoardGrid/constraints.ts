@@ -21,7 +21,7 @@ export type ConstraintOptions = {
 };
 type Grid = LayoutPolicy & ConstraintOptions & { cols: number; rows?: number };
 type Rule<Value> = (value: Value, context: ConstraintContext) => Value | null;
-type RatioGeometry = {
+export type RatioGeometry = {
   heightFor: (w: number) => number;
   widthFor: (h: number) => number;
   stepRatio: number;
@@ -123,7 +123,8 @@ function applyRules<T extends object, Value>(
 ) {
   if (grid.skipConstraints || (!item.constraints?.length && !select(grid)))
     return value;
-  for (const entry of [grid, ...(item.constraints ?? [])]) {
+  const rules = item.constraints;
+  for (const entry of rules ? [grid, ...rules] : [grid]) {
     const rule = select(entry);
     if (!rule) continue;
     const next = rule(value, {
@@ -146,8 +147,11 @@ export function constrainPosition<T extends object>(
   options: Grid,
   mode: 'move' | 'drop' | 'auto' = 'move',
 ) {
-  const drop = mode !== 'move';
-  const axis = drop ? undefined : (item.dragAxis ?? options.dragAxis);
+  // A move snaps from the card's starting cell. A drop snaps from the
+  // receiving grid's origin. Automatic placement already chose a free cell.
+  const axis =
+    mode === 'move' ? (item.dragAxis ?? options.dragAxis) : undefined;
+  const drop = mode === 'drop';
   const step = steps(
     mode === 'auto' ? undefined : (item.snapStep ?? options.snapStep),
   );
@@ -185,6 +189,28 @@ export function constrainPosition<T extends object>(
   return { x: result.x, y: result.y };
 }
 
+// Count the fallback and all remaining candidates. There is another probe
+// if any bit above the lowest is set, including bits beyond the 32-bit shift.
+export function lastFit(
+  low: number,
+  high: number,
+  fits: (value: number) => boolean,
+): number {
+  for (
+    let count = Math.max(1, high - low + 1);
+    count >>> 1 || (count / 2 ** 32) >>> 0;
+    count = Math.trunc(count / 2)
+  ) {
+    const mid = low + Math.trunc(count / 2);
+    if (fits(mid)) {
+      low = mid;
+      // The upper half keeps the midpoint, so round its size up.
+      count++;
+    }
+  }
+  return low;
+}
+
 // Several leading sizes may round to the same dependent side. Search
 // toward the request from the inverse estimate to retain the last valid
 // step. Testing the forward calculation also handles fractional ties.
@@ -194,15 +220,17 @@ function closestSide(
   limit: number,
   derive: (side: number) => number,
 ) {
-  let fit = Math.max(1, Math.round(inverse));
+  const fit = Math.max(1, Math.round(inverse));
   if (!Number.isSafeInteger(fit) || !Number.isSafeInteger(requested))
     return fit;
-  while (Math.abs(requested - fit) > 1) {
-    const mid = fit + Math.trunc((requested - fit) / 2);
-    if (Math.round(derive(mid)) === limit) fit = mid;
-    else requested = mid;
-  }
-  return fit;
+  const delta = requested - fit;
+  const side = (offset: number) => fit + Math.sign(delta) * offset;
+  const offset = lastFit(
+    0,
+    Math.abs(delta) - 1,
+    (step) => Math.round(derive(side(step))) === limit,
+  );
+  return side(offset);
 }
 
 // A span of N cells contains N - 1 gaps. The step ratio compares changes
