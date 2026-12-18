@@ -1,6 +1,20 @@
 # BoardGrid
 
+[![Версия в npm](https://img.shields.io/npm/v/@vauweb/board-grid)](https://www.npmjs.com/package/@vauweb/board-grid)
+[![Лицензия MIT](https://img.shields.io/npm/l/@vauweb/board-grid)](https://github.com/wmcomp/BoardGrid/blob/main/LICENSE)
+[![Статус CI в main](https://img.shields.io/github/actions/workflow/status/wmcomp/BoardGrid/pages.yml?branch=main&label=CI)](https://github.com/wmcomp/BoardGrid/actions/workflows/pages.yml)
+
 BoardGrid — библиотека React для редактируемых дашбордов. Она размещает карточки на сетке, меняет их размеры и переносит между группами и досками. Вы задаёте содержимое виджетов и решаете, где хранить раскладку.
+
+## Установка
+
+В проекте с React 19 и React DOM 19 установите [`@vauweb/board-grid` из npm](https://www.npmjs.com/package/@vauweb/board-grid).
+
+```sh
+npm install @vauweb/board-grid
+```
+
+Пакет рассчитан на Node.js 22+ и npm 10+. Подключите стили один раз в приложении, как в [примере с двумя карточками](#быстрый-старт).
 
 ## Демо на GitHub Pages
 
@@ -17,7 +31,7 @@ BoardGrid — библиотека React для редактируемых да�
 
 ## Содержание
 
-- [Установка](#подключение-к-другому-проекту) и [быстрый старт](#быстрый-старт)
+- [Установка](#установка) · [Импорты](#подключение-к-другому-проекту) · [Быстрый старт](#быстрый-старт)
 - [Карточки и группы](#карточки-и-группы) · [Параметры BoardGrid](#api) · [События и команды useBoardGrid](#события-и-команды)
 - [Вывод виджетов](#явные-карточки-и-renderitem) · [Своя ручка переноса](#собственная-ручка-переноса) · [Стили и позиционирование](#свои-стили-и-положение-карточек)
 - [Столкновения и размеры](#столкновения-уплотнение-и-размеры) · [Управление мышью и клавиатурой](#перемещение-и-прилипание)
@@ -27,29 +41,6 @@ BoardGrid — библиотека React для редактируемых да�
 - [Работа с демо](#запуск-примера) · [План развития](ROADMAP.md)
 
 ## Подключение к другому проекту
-
-Библиотека распространяется по [лицензии MIT](LICENSE). Приложению нужны React 19 и React DOM 19.
-
-После публикации пакета в npm установите его в каталоге приложения.
-
-```sh
-npm install @vauweb/board-grid
-```
-
-Если нужная версия ещё не опубликована, скачайте артефакт `board-grid-package` из успешного запуска [GitHub Actions](https://github.com/wmcomp/BoardGrid/actions/workflows/pages.yml) и извлеките из него файл `.tgz`. Также можно получить проверенный архив из [исходников](https://github.com/wmcomp/BoardGrid). Версии Node.js и npm для сборки указаны в [AGENTS.md](https://github.com/wmcomp/BoardGrid/blob/main/AGENTS.md#requirements).
-
-```sh
-git clone https://github.com/wmcomp/BoardGrid.git
-cd BoardGrid
-npm ci
-npm run test:package
-```
-
-Скрипт `prepack` собирает библиотеку при каждом `npm pack`. Команда `npm run test:package` дополнительно проверяет установку и сохраняет этот же архив в `release/`. В каталоге приложения укажите путь к нему. В примере приложение и BoardGrid находятся в соседних каталогах.
-
-```sh
-npm install ../BoardGrid/release/vauweb-board-grid-1.0.0.tgz
-```
 
 | Импорт | Что доступно |
 | --- | --- |
@@ -992,6 +983,23 @@ npm run dev
 ```
 
 По умолчанию приложение доступно на [localhost:3000](http://localhost:3000). Старые ссылки с параметром `example` открывают тот же дашборд. Параметры адреса не меняют раскладку.
+
+### Проверка сборки в другом проекте
+
+Чтобы проверить конкретный коммит, скачайте артефакт `board-grid-package` из соответствующего запуска [GitHub Actions](https://github.com/wmcomp/BoardGrid/actions/workflows/pages.yml) и извлеките файл `.tgz`.
+
+Чтобы собрать архив локально, проверьте [требования к Node.js и npm](https://github.com/wmcomp/BoardGrid/blob/main/AGENTS.md#requirements) и выполните команды в корне репозитория.
+
+```sh
+npm ci
+npm run test:package
+```
+
+Команда `npm run test:package` собирает пакет через `prepack`, проверяет установку и сохраняет архив в `release/`. Установите его из каталога приложения, подставив путь к своему файлу. В этом примере приложение и BoardGrid находятся в соседних каталогах.
+
+```sh
+npm install ../BoardGrid/release/vauweb-board-grid-1.0.0.tgz
+```
 
 ### Storybook
 
