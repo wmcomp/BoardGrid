@@ -620,7 +620,7 @@
 <header>
   <div class="wrap">
     <h1>Manifest Debugger</h1>
-    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">3/3 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">3/3 infos</a><span class="filter-pill ok" aria-disabled="true">5 stories ok</span></div>
+    <div class="summary"><a class="filter-pill all" data-k="all" href="#filter-all">All</a><a class="filter-pill err" data-k="errors" href="#filter-errors">6/6 API errors</a><a class="filter-pill info" data-k="infos" href="#filter-infos">6/6 infos</a><span class="filter-pill ok" aria-disabled="true">21 stories ok</span><a class="filter-pill info" data-k="story-warnings" href="#filter-story-warnings">5/21 incomplete snippets</a></div>
   </div>
 </header>
 <main>
@@ -637,6 +637,128 @@
     <div class="grid" role="list">
       
 <article
+  id="core"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  has-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="CoreExample">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> CoreExample</h2>
+      <div class="badges">
+        <label for="c-0-core-err" class="badge err as-toggle">API error</label>
+        <label for="c-0-core-info" class="badge info as-toggle">1 info</label>
+        <label for="c-0-core-stories" class="badge ok as-toggle">5 stories · 5 incomplete</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/Core.stories.ts">core · ./stories/Core.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-0-core-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-0-core-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-0-core-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CoreExample } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Шаг и пропорции карточки</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Resize = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;resize&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Видео 16∶9 и ограничения</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Video = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;video&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Уплотнение по строкам</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Wrap = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;wrap&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Свободное место и координаты</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Coordinates = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;coordinates&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос между группами</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Transfer = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;transfer&#39;)` could not be resolved statically.</div>
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
   id="boardgrid"
   class="card 
   has-error
@@ -651,9 +773,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Metrics</h2>
       <div class="badges">
-        <label for="c-0-boardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-0-boardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-0-boardgrid-stories" class="badge ok as-toggle">3 stories</label>
+        <label for="c-1-boardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-1-boardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-1-boardgrid-stories" class="badge ok as-toggle">4 stories</label>
         
         
       </div>
@@ -665,9 +787,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-0-boardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-0-boardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-0-boardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-1-boardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-1-boardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-1-boardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -731,6 +853,128 @@
               
               
               <pre><code>const Virtualized = () =&gt; &lt;Metrics overscan={2} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Редактирование 1 000 отчётов</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EditableList = () =&gt; &lt;Metrics /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="boardcard"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Report">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Report</h2>
+      <div class="badges">
+        <label for="c-2-boardcard-err" class="badge err as-toggle">API error</label>
+        <label for="c-2-boardcard-info" class="badge info as-toggle">1 info</label>
+        <label for="c-2-boardcard-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/BoardCard.stories.ts">boardcard · ./stories/BoardCard.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-2-boardcard-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-2-boardcard-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-2-boardcard-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Report } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Явная карточка и renderItem</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Explicit = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Собственная ручка переноса</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CustomHandle = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Область переноса и фоновая сетка</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DragRegion = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Свои стили и позиционирование</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Styleless = () =&gt; &lt;Report /&gt;;</code></pre>
               
             </div>
         </div>
@@ -753,9 +997,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Reports</h2>
       <div class="badges">
-        <label for="c-1-responsiveboardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-1-responsiveboardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-1-responsiveboardgrid-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-3-responsiveboardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-3-responsiveboardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-3-responsiveboardgrid-stories" class="badge ok as-toggle">2 stories</label>
         
         
       </div>
@@ -767,9 +1011,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-1-responsiveboardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-1-responsiveboardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-1-responsiveboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-3-responsiveboardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-3-responsiveboardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-3-responsiveboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -815,6 +1059,16 @@
               <pre><code>const Breakpoints = () =&gt; &lt;Reports readOnly={false} /&gt;;</code></pre>
               
             </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Измерение через useResponsiveLayout</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Measured = () =&gt; &lt;Reports /&gt;;</code></pre>
+              
+            </div>
         </div>
     
     
@@ -835,9 +1089,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Toolbar</h2>
       <div class="badges">
-        <label for="c-2-useboardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-2-useboardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-2-useboardgrid-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-4-useboardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-4-useboardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-4-useboardgrid-stories" class="badge ok as-toggle">3 stories</label>
         
         
       </div>
@@ -849,9 +1103,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-2-useboardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-2-useboardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-2-useboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-4-useboardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-4-useboardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-4-useboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -897,6 +1151,128 @@
               <pre><code>const Commands = () =&gt; &lt;Toolbar showResizeHandles /&gt;;</code></pre>
               
             </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Добавление и удаление виджетов</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EditLayout = () =&gt; &lt;Toolbar /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос в группу и обратно</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Transfer = () =&gt; &lt;Toolbar /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  id="transfer"
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="TwoBoards">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> TwoBoards</h2>
+      <div class="badges">
+        <label for="c-5-transfer-err" class="badge err as-toggle">API error</label>
+        <label for="c-5-transfer-info" class="badge info as-toggle">1 info</label>
+        <label for="c-5-transfer-stories" class="badge ok as-toggle">3 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/Transfer.stories.ts">transfer · ./stories/Transfer.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-5-transfer-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-5-transfer-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-5-transfer-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { TwoBoards } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос между досками</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const BetweenBoards = () =&gt; &lt;TwoBoards linked /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Внешний каталог</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ExternalCatalog = () =&gt; &lt;TwoBoards autoPlaceOnDrop={false} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Сохранение раскладки</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Persistence = () =&gt; &lt;TwoBoards /&gt;;</code></pre>
+              
+            </div>
         </div>
     
     
@@ -909,9 +1285,131 @@
           <label for="react-docgen-is-not-installed-toggle" class="group-header">
             <span class="caret">▸</span>
             <span class="group-title">react-docgen is not installed</span>
-            <span class="group-count">3</span>
+            <span class="group-count">6</span>
           </label>
           <div class="group-cards">
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  has-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="CoreExample">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> CoreExample</h2>
+      <div class="badges">
+        <label for="c-error-0-core-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-0-core-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-0-core-stories" class="badge ok as-toggle">5 stories · 5 incomplete</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/Core.stories.ts">core · ./stories/Core.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-0-core-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-0-core-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-0-core-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { CoreExample } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Шаг и пропорции карточки</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Resize = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;resize&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Видео 16∶9 и ограничения</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Video = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;video&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Уплотнение по строкам</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Wrap = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;wrap&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Свободное место и координаты</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Coordinates = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;coordinates&#39;)` could not be resolved statically.</div>
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос между группами</span>
+                <span class="badge info">incomplete example</span>
+              </div>
+              
+              
+              <pre><code>const Transfer = () =&gt; &lt;CoreExample /&gt;;</code></pre>
+              <div class="snippet-warning">Incomplete snippet: `...exampleProps(&#39;transfer&#39;)` could not be resolved statically.</div>
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
 <article
   
   class="card 
@@ -927,9 +1425,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Metrics</h2>
       <div class="badges">
-        <label for="c-error-0-boardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-error-0-boardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-error-0-boardgrid-stories" class="badge ok as-toggle">3 stories</label>
+        <label for="c-error-1-boardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-1-boardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-1-boardgrid-stories" class="badge ok as-toggle">4 stories</label>
         
         
       </div>
@@ -941,9 +1439,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-error-0-boardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-error-0-boardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-error-0-boardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-error-1-boardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-1-boardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-1-boardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -1009,6 +1507,128 @@
               <pre><code>const Virtualized = () =&gt; &lt;Metrics overscan={2} /&gt;;</code></pre>
               
             </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Редактирование 1 000 отчётов</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EditableList = () =&gt; &lt;Metrics /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="Report">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> Report</h2>
+      <div class="badges">
+        <label for="c-error-2-boardcard-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-2-boardcard-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-2-boardcard-stories" class="badge ok as-toggle">4 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/BoardCard.stories.ts">boardcard · ./stories/BoardCard.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-2-boardcard-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-2-boardcard-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-2-boardcard-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { Report } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Явная карточка и renderItem</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Explicit = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Собственная ручка переноса</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const CustomHandle = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Область переноса и фоновая сетка</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const DragRegion = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Свои стили и позиционирование</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Styleless = () =&gt; &lt;Report /&gt;;</code></pre>
+              
+            </div>
         </div>
     
     
@@ -1029,9 +1649,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Reports</h2>
       <div class="badges">
-        <label for="c-error-1-responsiveboardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-error-1-responsiveboardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-error-1-responsiveboardgrid-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-error-3-responsiveboardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-3-responsiveboardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-3-responsiveboardgrid-stories" class="badge ok as-toggle">2 stories</label>
         
         
       </div>
@@ -1043,9 +1663,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-error-1-responsiveboardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-error-1-responsiveboardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-error-1-responsiveboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-error-3-responsiveboardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-3-responsiveboardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-3-responsiveboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -1091,6 +1711,16 @@
               <pre><code>const Breakpoints = () =&gt; &lt;Reports readOnly={false} /&gt;;</code></pre>
               
             </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Измерение через useResponsiveLayout</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Measured = () =&gt; &lt;Reports /&gt;;</code></pre>
+              
+            </div>
         </div>
     
     
@@ -1111,9 +1741,9 @@
     <div class="title">
       <h2><span class="status-dot dot-err"></span> Toolbar</h2>
       <div class="badges">
-        <label for="c-error-2-useboardgrid-err" class="badge err as-toggle">API error</label>
-        <label for="c-error-2-useboardgrid-info" class="badge info as-toggle">1 info</label>
-        <label for="c-error-2-useboardgrid-stories" class="badge ok as-toggle">1 story</label>
+        <label for="c-error-4-useboardgrid-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-4-useboardgrid-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-4-useboardgrid-stories" class="badge ok as-toggle">3 stories</label>
         
         
       </div>
@@ -1125,9 +1755,9 @@
   </div>
 
   <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
-  <input id="c-error-2-useboardgrid-err" class="tg tg-err" type="checkbox" hidden />
-  <input id="c-error-2-useboardgrid-info" class="tg tg-info" type="checkbox" hidden />
-  <input id="c-error-2-useboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
+  <input id="c-error-4-useboardgrid-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-4-useboardgrid-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-4-useboardgrid-stories" class="tg tg-stories" type="checkbox" hidden />
   
   
   
@@ -1171,6 +1801,128 @@
               
               
               <pre><code>const Commands = () =&gt; &lt;Toolbar showResizeHandles /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Добавление и удаление виджетов</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const EditLayout = () =&gt; &lt;Toolbar /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос в группу и обратно</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Transfer = () =&gt; &lt;Toolbar /&gt;;</code></pre>
+              
+            </div>
+        </div>
+    
+    
+  </div>
+</article>
+<article
+  
+  class="card 
+  has-error
+  has-info
+  no-story-error
+  no-story-warning
+  
+  no-doc-error"
+  role="listitem"
+  aria-label="TwoBoards">
+  <div class="head">
+    <div class="title">
+      <h2><span class="status-dot dot-err"></span> TwoBoards</h2>
+      <div class="badges">
+        <label for="c-error-5-transfer-err" class="badge err as-toggle">API error</label>
+        <label for="c-error-5-transfer-info" class="badge info as-toggle">1 info</label>
+        <label for="c-error-5-transfer-stories" class="badge ok as-toggle">3 stories</label>
+        
+        
+      </div>
+    </div>
+    <div class="meta" title="./stories/Transfer.stories.ts">transfer · ./stories/Transfer.stories.ts</div>
+    
+    
+    
+  </div>
+
+  <!-- ⬇️ Hidden toggles must be siblings BEFORE .panels -->
+  <input id="c-error-5-transfer-err" class="tg tg-err" type="checkbox" hidden />
+  <input id="c-error-5-transfer-info" class="tg tg-info" type="checkbox" hidden />
+  <input id="c-error-5-transfer-stories" class="tg tg-stories" type="checkbox" hidden />
+  
+  
+  
+
+  <div class="panels">
+    
+        <div class="panel panel-err">
+          
+    <div class="note err">
+      <div class="note-title">API error</div>
+      <div class="note-body"><pre><code>Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts.</code></pre></div>
+    </div>
+        </div>
+    
+        <div class="panel panel-info">
+          
+    <div class="note info">
+      <div class="note-title">Info</div>
+      <div class="note-body">No description found. Write a jsdoc comment such as /** Component description */.</div>
+    </div>
+        </div>
+    
+    
+        <div class="panel panel-stories">
+          
+          
+          
+          <div class="note ok">
+                <div class="row">
+                  <span class="ex-name">Imports</span>
+                </div>
+                <pre><code>import { TwoBoards } from 'board-grid';</code></pre>
+              </div>
+          
+          
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Перенос между досками</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const BetweenBoards = () =&gt; &lt;TwoBoards linked /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Внешний каталог</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const ExternalCatalog = () =&gt; &lt;TwoBoards autoPlaceOnDrop={false} /&gt;;</code></pre>
+              
+            </div>
+            <div class="note ok">
+              <div class="row">
+                <span class="ex-name">Сохранение раскладки</span>
+                <span class="badge ok">story ok</span>
+              </div>
+              
+              
+              <pre><code>const Persistence = () =&gt; &lt;TwoBoards /&gt;;</code></pre>
               
             </div>
         </div>

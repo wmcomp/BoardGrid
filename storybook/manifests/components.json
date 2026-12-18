@@ -25,27 +25,14 @@
           "id": "boardgrid--virtualized",
           "name": "Виртуализация строк",
           "snippet": "const Virtualized = () => <Metrics overscan={2} />;"
+        },
+        {
+          "id": "boardgrid--editable-list",
+          "name": "Редактирование 1 000 отчётов",
+          "snippet": "const EditableList = () => <Metrics />;"
         }
       ],
       "import": "import { Metrics } from 'board-grid';"
-    },
-    "responsiveboardgrid": {
-      "id": "responsiveboardgrid",
-      "path": "./stories/ResponsiveBoardGrid.stories.ts",
-      "name": "Reports",
-      "jsDocTags": {},
-      "error": {
-        "name": "react-docgen is not installed",
-        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
-      },
-      "stories": [
-        {
-          "id": "responsiveboardgrid--breakpoints",
-          "name": "Ширина контейнера",
-          "snippet": "const Breakpoints = () => <Reports readOnly={false} />;"
-        }
-      ],
-      "import": "import { Reports } from 'board-grid';"
     },
     "useboardgrid": {
       "id": "useboardgrid",
@@ -61,13 +48,150 @@
           "id": "useboardgrid--commands",
           "name": "Панель команд",
           "snippet": "const Commands = () => <Toolbar showResizeHandles />;"
+        },
+        {
+          "id": "useboardgrid--edit-layout",
+          "name": "Добавление и удаление виджетов",
+          "snippet": "const EditLayout = () => <Toolbar />;"
+        },
+        {
+          "id": "useboardgrid--transfer",
+          "name": "Перенос в группу и обратно",
+          "snippet": "const Transfer = () => <Toolbar />;"
         }
       ],
       "import": "import { Toolbar } from 'board-grid';"
+    },
+    "boardcard": {
+      "id": "boardcard",
+      "path": "./stories/BoardCard.stories.ts",
+      "name": "Report",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "boardcard--explicit",
+          "name": "Явная карточка и renderItem",
+          "snippet": "const Explicit = () => <Report />;"
+        },
+        {
+          "id": "boardcard--custom-handle",
+          "name": "Собственная ручка переноса",
+          "snippet": "const CustomHandle = () => <Report />;"
+        },
+        {
+          "id": "boardcard--drag-region",
+          "name": "Область переноса и фоновая сетка",
+          "snippet": "const DragRegion = () => <Report />;"
+        },
+        {
+          "id": "boardcard--styleless",
+          "name": "Свои стили и позиционирование",
+          "snippet": "const Styleless = () => <Report />;"
+        }
+      ],
+      "import": "import { Report } from 'board-grid';"
+    },
+    "transfer": {
+      "id": "transfer",
+      "path": "./stories/Transfer.stories.ts",
+      "name": "TwoBoards",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "transfer--between-boards",
+          "name": "Перенос между досками",
+          "snippet": "const BetweenBoards = () => <TwoBoards linked />;"
+        },
+        {
+          "id": "transfer--external-catalog",
+          "name": "Внешний каталог",
+          "snippet": "const ExternalCatalog = () => <TwoBoards autoPlaceOnDrop={false} />;"
+        },
+        {
+          "id": "transfer--persistence",
+          "name": "Сохранение раскладки",
+          "snippet": "const Persistence = () => <TwoBoards />;"
+        }
+      ],
+      "import": "import { TwoBoards } from 'board-grid';"
+    },
+    "responsiveboardgrid": {
+      "id": "responsiveboardgrid",
+      "path": "./stories/ResponsiveBoardGrid.stories.ts",
+      "name": "Reports",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "responsiveboardgrid--breakpoints",
+          "name": "Ширина контейнера",
+          "snippet": "const Breakpoints = () => <Reports readOnly={false} />;"
+        },
+        {
+          "id": "responsiveboardgrid--measured",
+          "name": "Измерение через useResponsiveLayout",
+          "snippet": "const Measured = () => <Reports />;"
+        }
+      ],
+      "import": "import { Reports } from 'board-grid';"
+    },
+    "core": {
+      "id": "core",
+      "path": "./stories/Core.stories.ts",
+      "name": "CoreExample",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "core--resize",
+          "name": "Шаг и пропорции карточки",
+          "snippet": "const Resize = () => <CoreExample />;",
+          "warning": "Incomplete snippet: `...exampleProps('resize')` could not be resolved statically."
+        },
+        {
+          "id": "core--video",
+          "name": "Видео 16∶9 и ограничения",
+          "snippet": "const Video = () => <CoreExample />;",
+          "warning": "Incomplete snippet: `...exampleProps('video')` could not be resolved statically."
+        },
+        {
+          "id": "core--wrap",
+          "name": "Уплотнение по строкам",
+          "snippet": "const Wrap = () => <CoreExample />;",
+          "warning": "Incomplete snippet: `...exampleProps('wrap')` could not be resolved statically."
+        },
+        {
+          "id": "core--coordinates",
+          "name": "Свободное место и координаты",
+          "snippet": "const Coordinates = () => <CoreExample />;",
+          "warning": "Incomplete snippet: `...exampleProps('coordinates')` could not be resolved statically."
+        },
+        {
+          "id": "core--transfer",
+          "name": "Перенос между группами",
+          "snippet": "const Transfer = () => <CoreExample />;",
+          "warning": "Incomplete snippet: `...exampleProps('transfer')` could not be resolved statically."
+        }
+      ],
+      "import": "import { CoreExample } from 'board-grid';"
     }
   },
   "meta": {
     "docgen": "react-docgen",
-    "durationMs": 20
+    "durationMs": 33
   }
 }
