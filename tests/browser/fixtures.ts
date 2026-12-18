@@ -156,7 +156,9 @@ export async function openApp(
     if (!pathname.startsWith(url.pathname)) {
       return route.fulfill({ status: 404 });
     }
-    const file = pathname.slice(url.pathname.length) || 'index.html';
+    const file =
+      pathname.slice(url.pathname.length) +
+      (pathname.endsWith('/') ? 'index.html' : '');
     return route.fulfill({ path: join(directory, file) });
   });
   await page.goto(url.href);

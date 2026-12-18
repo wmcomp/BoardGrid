@@ -149,7 +149,10 @@ export function Dashboard() {
         </div>
         {editing && grid.showCatalog && <DashboardCatalog />}
         <DashboardViewport />
-        <footer>Демонстрационные данные</footer>
+        <footer>
+          Демонстрационные данные ·{' '}
+          <a href="./storybook/">Примеры кода в Storybook</a>
+        </footer>
       </main>
       <DashboardDialogs />
     </div>

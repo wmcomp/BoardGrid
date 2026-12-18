@@ -54,7 +54,7 @@ jobs:
       - run: npm run typecheck
       - run: npm run test
       - run: npm run test:package
-      - name: Build both entries and run browser tests
+      - name: Build the demo, library and Storybook and run browser tests
         run: |
           if ! CHROME_PATH=$(
             command -v google-chrome || command -v google-chrome-stable ||

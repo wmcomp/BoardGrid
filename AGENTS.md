@@ -54,16 +54,19 @@ The [npm aliases](https://devblogs.microsoft.com/typescript/announcing-typescrip
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start the demo at [localhost:3000](http://localhost:3000). |
-| `npm run build` | Build the production demo in `dist/`. |
+| `npm run storybook` | Build the library and start Storybook at [localhost:6006](http://localhost:6006/). |
+| `npm run build` | Build the complete Pages site, with the demo in `dist/` and Storybook in `dist/storybook/`. |
+| `npm run build:demo` | Build only the demo, clearing `dist/` first. |
 | `npm run build:lib` | Build the library, CSS and declarations in `lib/`. |
-| `npm run preview` | Preview the production demo locally. |
-| `npm run lint` | Lint `src` and `tests` with Biome. |
+| `npm run build:storybook` | Build the library and the [Storybook examples](https://wmcomp.github.io/BoardGrid/storybook/) that import it. |
+| `npm run preview` | Preview the production demo and Storybook locally. |
+| `npm run lint` | Lint `src`, `tests`, `stories` and `.storybook` with Biome. |
 | `npm run format` | Format files with Biome. |
-| `npm run typecheck` | Check source and test types. |
+| `npm run typecheck` | Check the library, demo, tests and Storybook types. |
 | `npm run test` | Run the engine, React, dashboard and architecture tests with Rstest. |
 | `npm run test:watch` | Run Rstest in watch mode. |
 | `npm run test:package` | Build, install and verify the archive, then save the tested file in `release/`. |
-| `npm run test:browser` | Build the demo, library and a temporary React app using the packaged CSS, then run browser tests. |
+| `npm run test:browser` | Build the Pages site, library and a temporary React app using the packaged CSS, then run browser tests. |
 | `npm run test:compatibility` | Run the shared browser scenarios with `BOARD_GRID_BROWSER=firefox`, `webkit` or `chrome` (default). |
 | `npm run bench` | Compare direct, hook and virtual grids with 50, 200, 500 and 1,000 cards. |
 

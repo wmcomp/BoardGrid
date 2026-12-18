@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
-test('the npm archive supports all README examples in a strict ESM consumer', (t) => {
+test('the npm archive supports README and Storybook examples in a strict ESM consumer', (t) => {
   // Install outside the repository so undeclared imports cannot resolve
   // against the project's node_modules. Pack runs the same prepack as npm publish.
   const stage = mkdtempSync(join(tmpdir(), 'board-grid-consumer-'));
@@ -167,6 +167,12 @@ function checkConsumer(
     writeFileSync(join(app, name), code);
     return name;
   });
+  // Compile the same standalone TSX files that Storybook displays for copying.
+  for (const file of readdirSync('stories')) {
+    if (!file.endsWith('.tsx')) continue;
+    copyFileSync(join('stories', file), join(app, file));
+    sources.push(file);
+  }
   // Type-only fixtures exercise the published declarations in both modes.
   const widgetTypes = 'widget-props.types.ts';
   copyFileSync(join('tests', widgetTypes), join(app, widgetTypes));

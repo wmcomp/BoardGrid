@@ -9,6 +9,8 @@
 	"extends": "../tsconfig.json",
 	"include": [
 		"./",
+		"../.storybook",
+		"../stories",
 		"../src/env.d.ts",
 		"../rstest.setup.ts",
 		"../vitest.mutation.config.ts"
