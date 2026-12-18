@@ -1,0 +1,73 @@
+{
+  "v": 0,
+  "components": {
+    "boardgrid": {
+      "id": "boardgrid",
+      "path": "./stories/BoardGrid.stories.ts",
+      "name": "Metrics",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "boardgrid--basic",
+          "name": "Редактирование сетки",
+          "snippet": "const Basic = () => <Metrics gap={12} readOnly={false} rowHeight={108} />;"
+        },
+        {
+          "id": "boardgrid--nested",
+          "name": "Вложенные группы",
+          "snippet": "const Nested = () => <Metrics collapsibleGroups />;"
+        },
+        {
+          "id": "boardgrid--virtualized",
+          "name": "Виртуализация строк",
+          "snippet": "const Virtualized = () => <Metrics overscan={2} />;"
+        }
+      ],
+      "import": "import { Metrics } from 'board-grid';"
+    },
+    "responsiveboardgrid": {
+      "id": "responsiveboardgrid",
+      "path": "./stories/ResponsiveBoardGrid.stories.ts",
+      "name": "Reports",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "responsiveboardgrid--breakpoints",
+          "name": "Ширина контейнера",
+          "snippet": "const Breakpoints = () => <Reports readOnly={false} />;"
+        }
+      ],
+      "import": "import { Reports } from 'board-grid';"
+    },
+    "useboardgrid": {
+      "id": "useboardgrid",
+      "path": "./stories/useBoardGrid.stories.ts",
+      "name": "Toolbar",
+      "jsDocTags": {},
+      "error": {
+        "name": "react-docgen is not installed",
+        "message": "Builder docgen needs the `react-docgen` package, which is not installed. Storybook prints how to fix this when it starts."
+      },
+      "stories": [
+        {
+          "id": "useboardgrid--commands",
+          "name": "Панель команд",
+          "snippet": "const Commands = () => <Toolbar showResizeHandles />;"
+        }
+      ],
+      "import": "import { Toolbar } from 'board-grid';"
+    }
+  },
+  "meta": {
+    "docgen": "react-docgen",
+    "durationMs": 20
+  }
+}
