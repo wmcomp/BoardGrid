@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from 'storybook-react-rsbuild';
 import { Groups } from './Groups';
 import groupsSource from './Groups.tsx?raw';
+import { LongBoard } from './LongBoard';
+import longBoardSource from './LongBoard.tsx?raw';
 import { Metrics } from './Metrics';
 import metricsSource from './Metrics.tsx?raw';
 import { VirtualList } from './VirtualList';
@@ -60,4 +62,18 @@ export const Virtualized: StoryObj<typeof VirtualList> = {
     },
   },
   render: VirtualList,
+};
+
+export const EditableList: StoryObj<typeof LongBoard> = {
+  name: 'Редактирование 1 000 отчётов',
+  parameters: {
+    docs: {
+      description: {
+        story:
+          'Потяните за правый нижний угол первого отчёта. Прокрутите доску вниз и вернитесь к началу. Виртуализация убирает невидимые карточки из DOM, а новая геометрия остаётся в состоянии React.',
+      },
+      source: { code: longBoardSource },
+    },
+  },
+  render: LongBoard,
 };

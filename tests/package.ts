@@ -167,11 +167,13 @@ function checkConsumer(
     writeFileSync(join(app, name), code);
     return name;
   });
-  // Compile the same standalone TSX files that Storybook displays for copying.
-  for (const file of readdirSync('stories')) {
-    if (!file.endsWith('.tsx')) continue;
-    copyFileSync(join('stories', file), join(app, file));
-    sources.push(file);
+  // Compile the standalone React and core examples that Storybook displays for copying.
+  for (const dir of ['stories', 'stories/core/examples']) {
+    for (const file of readdirSync(dir)) {
+      if (file.endsWith('.stories.ts') || !/\.tsx?$/.test(file)) continue;
+      copyFileSync(join(dir, file), join(app, file));
+      sources.push(file);
+    }
   }
   // Type-only fixtures exercise the published declarations in both modes.
   const widgetTypes = 'widget-props.types.ts';

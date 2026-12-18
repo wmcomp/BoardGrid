@@ -5,10 +5,9 @@ import { useState } from 'react';
 export function Reports({ readOnly = false }) {
   const [width, setWidth] = useState(720);
   const [layouts, setLayouts] = useState<ResponsiveLayouts>({
-    narrow: [{ i: 'Выручка' }, { i: 'Расходы' }],
     wide: [
-      { i: 'Выручка', w: 2 },
-      { i: 'Расходы', w: 1 },
+      { h: 1, i: 'Выручка', w: 8, x: 0, y: 0 },
+      { h: 1, i: 'Расходы', w: 4, x: 8, y: 0 },
     ],
   });
 
@@ -28,8 +27,9 @@ export function Reports({ readOnly = false }) {
       <div style={{ maxWidth: width }}>
         <ResponsiveBoardGrid
           breakpoints={{ narrow: 0, wide: 480 }}
-          cols={{ narrow: 1, wide: 3 }}
-          gap={12}
+          cols={{ narrow: 1, wide: 12 }}
+          containerPadding={{ narrow: 8, wide: [24, 16] }}
+          gap={{ narrow: 8, wide: [16, 12] }}
           layouts={layouts}
           onChange={setLayouts}
           readOnly={readOnly}

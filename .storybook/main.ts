@@ -7,5 +7,17 @@ export default {
   features: { docgenServer: false },
   framework: 'storybook-react-rsbuild',
   stories: ['../stories/*.stories.ts'],
+  storySorts: [
+    {
+      order: [
+        'BoardGrid',
+        'useBoardGrid',
+        'BoardCard',
+        'Перенос и сохранение',
+        'ResponsiveBoardGrid',
+        'Core',
+      ],
+    },
+  ],
   typescript: { reactDocgen: false },
 } satisfies StorybookConfig;

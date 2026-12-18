@@ -24,3 +24,13 @@
 :where(#storybook-root, .sb-story) button:not([class]):enabled:hover {
   background: #e0e8ff;
 }
+
+:where(#storybook-root, .sb-story) input:not([type]) {
+  box-sizing: border-box;
+  max-width: 100%;
+  padding: 8px 12px;
+  font: inherit;
+  color: #17233d;
+  border: 1px solid #b2bfd8;
+  border-radius: 8px;
+}

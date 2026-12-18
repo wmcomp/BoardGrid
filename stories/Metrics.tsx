@@ -8,12 +8,24 @@ export function Metrics({
   rowHeight = 108,
 }: Pick<BoardGridProps, 'gap' | 'readOnly' | 'rowHeight'>) {
   const [items, setItems] = useState(() =>
-    createLayout<{ value: string; color: string }>(
+    createLayout<{ name: string; value: string; color: string }>(
       [
-        { i: 'Заказы', payload: { color: '#e8eeff', value: '1 482' } },
-        { i: 'Доставлено', payload: { color: '#dcf7ee', value: '1 320' } },
-        { i: 'В пути', payload: { color: '#fff1d9', value: '138' } },
-        { i: 'Возвраты', payload: { color: '#fce6ee', value: '24' } },
+        {
+          i: 'orders',
+          payload: { color: '#e8eeff', name: 'Заказы', value: '1 482' },
+        },
+        {
+          i: 'delivered',
+          payload: { color: '#dcf7ee', name: 'Доставлено', value: '1 320' },
+        },
+        {
+          i: 'shipping',
+          payload: { color: '#fff1d9', name: 'В пути', value: '138' },
+        },
+        {
+          i: 'returns',
+          payload: { color: '#fce6ee', name: 'Возвраты', value: '24' },
+        },
       ],
       { cols: 4, itemsPerRow: 2 },
     ),
@@ -23,6 +35,7 @@ export function Metrics({
     <BoardGrid
       cols={4}
       gap={gap}
+      getItemLabel={({ i, payload }) => payload?.name ?? i}
       layouts={items}
       onChange={setItems}
       readOnly={readOnly}
@@ -37,7 +50,7 @@ export function Metrics({
             padding: 16,
           }}
         >
-          {i}
+          {payload?.name ?? i}
           <strong style={{ display: 'block', fontSize: 28, marginTop: 8 }}>
             {payload?.value}
           </strong>

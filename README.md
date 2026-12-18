@@ -6,7 +6,7 @@ BoardGrid — библиотека React для редактируемых да�
 
 [Откройте дашборд](https://wmcomp.github.io/BoardGrid/) или [запустите его локально](#локальный-запуск). На одной доске можно сочетать группы, каталог, разные правила раскладки и виртуализацию.
 
-В [Storybook](https://wmcomp.github.io/BoardGrid/storybook/) можно попробовать каждый приём отдельно и скопировать код на TypeScript. В разделе **Docs** исходники открыты под примерами. Для отдельного примера используйте вкладки **Code** и **Controls**.
+В [Storybook](https://wmcomp.github.io/BoardGrid/storybook/) можно попробовать каждый пример из README и скопировать код на TypeScript. Подробности и исходники доступны в **Docs**. По ссылке рядом с примером откроется отдельная доска с вкладкой **Code**.
 
 | Что попробовать | Как начать |
 | --- | --- |
@@ -56,6 +56,8 @@ npm install ../BoardGrid/release/board-grid-1.0.0.tgz
 ## Быстрый старт
 
 Компонент ниже выводит два показателя в один ряд. `createLayout` делит 12 колонок поровну, а `renderItem` получает данные каждой карточки из `payload`.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardgrid--basic)
 
 ```tsx
 import { useState } from 'react';
@@ -185,6 +187,8 @@ export function Dashboard() {
 
 Хук `useBoardGrid<T>(options)` принимает `UseBoardGridOptions<T>`. Для локального состояния передайте `defaultLayouts` при первом рендере. В этом режиме `onChange` можно использовать для сохранения правок. Для внешнего управления передайте `layouts` и `onChange`. Оба режима поддерживают `GridOptions`, `autoGrowGroups` и `autoGrowGroupsOnResize`.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/useboardgrid--edit-layout)
+
 ```tsx
 import { BoardGrid, useBoardGrid } from 'board-grid';
 import 'board-grid/style.css';
@@ -261,6 +265,8 @@ export function Editor() {
 
 В этом примере `renderItem` получает данные доски. Заголовок «Мои заказы» задаётся локально, а число заказов выводится из `payload.children`.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--explicit)
+
 ```tsx
 import { BoardCard, BoardGrid, type LayoutItem } from 'board-grid';
 import 'board-grid/style.css';
@@ -291,6 +297,8 @@ export function Report() {
 ## Собственная ручка переноса
 
 При `customHandle` добавьте `BoardDragHandle` в содержимое виджета. Если кнопка стоит первой в `header` непосредственно внутри карточки и доступен угол `nw`, библиотека оставляет для него место в начале заголовка. Собственный внутренний отступ заголовка заменяет стандартный. Для произвольной разметки оставьте место для кнопок изменения размера вдоль краёв. Если нужен только правый нижний угол, задайте карточке `resizeHandles: ['se']`.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--custom-handle)
 
 ```tsx
 import { useState } from 'react';
@@ -329,6 +337,8 @@ export function Sales() {
 Для настройки стандартной темы задайте CSS-переменные на обёртке доски. Цвета ручек задают `--board-card-handle-color` и `--board-card-resize-color`, фон и границу групп — `--board-group-background` и `--board-group-border`. Отступ дочерней сетки регулирует `--board-group-inset`.
 
 В режиме `styleless` библиотека отключает свою тему групп, заголовков, кнопок, выделения и подсветки переноса. Остаются размеры и положение элементов, зоны захвата, стандартные индикаторы ручек и клавиатурное управление. Подключите `board-grid/style.css` для геометрии. Группы наследуют режим, отдельная `BoardGrid` внутри виджета настраивается независимо. У `BoardCard` можно указать свой `styleless`.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--styleless)
 
 ```tsx
 import { BoardGrid, useBoardGrid } from 'board-grid';
@@ -392,6 +402,8 @@ export function PlainBoard() {
 
 Уплотнение выполняется после разрешения столкновений. Для функций расширения используйте чистые вычисления. Повторное уплотнение уже готовой раскладки должно оставлять её на месте. Некорректный результат уплотнения при создании вызывает `RangeError`, при правке операция отклоняется.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--resize)
+
 ```ts
 import { createLayout, updateLayout, type GridOptions } from 'board-grid/core';
 
@@ -409,6 +421,8 @@ if (next[0].w !== 6 || next[0].h !== 3) throw new Error('Неверный раз
 ### Пиксельные пропорции и правила карточки
 
 Для видео 16∶9 задайте `aspectRatio: { pixels: 16 / 9 }`. При ширине ячейки 100 px и промежутке 20 px карточка в четыре колонки занимает 460 px. Ближайшая к требуемым 259 px высота при строке 40 px и промежутке 10 px составляет пять строк, или 240 px. Точная пропорция возможна, только если обе стороны укладываются в целое число ячеек. Для видео внутри карточки можно использовать `object-fit: contain`.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--video)
 
 ```ts
 import { createLayout, getCellSize, updateLayout, type ItemConstraint } from 'board-grid/core';
@@ -433,6 +447,8 @@ if (moved[0].h !== 5 || moved[0].y !== 1) throw new Error('Проверьте п
 
 Передайте `compactor={wrapCompactor}`, чтобы заполнить строку слева направо и начать следующую под самой высокой карточкой предыдущей строки. Если у всех подвижных карточек нет координат, используется порядок входного массива. Для готовой раскладки порядок определяется сверху вниз и слева направо. Карточки с `static` или `isDraggable: false` остаются на месте. Если места в `rows` недостаточно, начальная раскладка отклоняется, а правка сохраняет предыдущее положение.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--wrap)
+
 ```ts
 import { createLayout, wrapCompactor } from 'board-grid/core';
 
@@ -450,6 +466,8 @@ if (layout[1].y !== 2 || layout[2].x !== 2) throw new Error('Неверный п
 ### Область переноса и фоновая сетка
 
 Селекторы действуют на сам элемент и его потомков до границы текущей карточки. Один `dragCancel` разрешает перенос за остальную поверхность. Кнопки, поля ввода, их подписи `label`, ссылки, элементы с ролями `button` и `link` и редактируемое содержимое защищены от случайного переноса, пока сам элемент явно не подходит под `dragHandle`. Если подходят оба селектора, приоритет у `dragCancel`. Чтобы сохранить перенос указателем за встроенную ручку, включите `[data-board-drag]` в селектор. Селекторы и порог не меняют управление с клавиатуры и работу ручек размера. Для сенсорного экрана задайте `touch-action: none` только области переноса.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--drag-region)
 
 ```tsx
 import { BoardGrid, GridBackground, type LayoutInput } from 'board-grid';
@@ -536,6 +554,8 @@ export function Editor() {
 
 Карточка с `children` содержит отдельную сетку. Координаты дочерней карточки отсчитываются от начала группы. Если известны только размеры виджетов, сначала рассчитайте их позиции через `createLayout`. Используйте ширину группы как `cols`, а высоту как `rows`.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/useboardgrid--transfer)
+
 ```tsx
 import { BoardGrid, createLayout, useBoardGrid } from 'board-grid';
 import 'board-grid/style.css';
@@ -602,6 +622,8 @@ export function Finance() {
 
 Задайте двум редактируемым доскам одинаковый непустой `transferGroup` и совместимый тип данных. При успешном переносе одна доска отдаёт массив без карточки, вторая — массив с ней. Если обе раскладки хранятся в одном состоянии, используйте функциональные обновления, чтобы сохранить оба результата.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/transfer--between-boards)
+
 ```tsx
 import { useState } from 'react';
 import { BoardGrid, createLayout } from 'board-grid';
@@ -643,6 +665,8 @@ export function TwoBoards() {
 ## Внешний каталог
 
 Передайте `dropConfig` редактируемой доске. Задайте `item` объектом или функцией. Для предпросмотра проверяйте тип данных, поскольку содержимое `DataTransfer` обычно доступно только при `drop`. Возврат `false` отклоняет перенос. В примере приложение сопоставляет тип данных с известным виджетом и само задаёт его параметры.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/transfer--external-catalog)
 
 ```tsx
 import { BoardGrid, useBoardGrid } from 'board-grid';
@@ -686,6 +710,8 @@ export function Catalog() {
 ## Адаптивная сетка
 
 `ResponsiveBoardGrid` выбирает вариант по ширине собственного контейнера до вычета `containerPadding`. При изменении ширины боковой панели доска перестроится, даже если ширина окна останется прежней. Укажите минимальную ширину каждого варианта в пикселях и соответствующее число колонок. Для `gap` и `containerPadding` можно независимо передать число, пару `[по горизонтали, по вертикали]` или словарь по именам вариантов.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/responsiveboardgrid--breakpoints)
 
 ```tsx
 import { useState } from 'react';
@@ -740,6 +766,8 @@ export function Reports() {
 - `useContainerWidth({ initialWidth, width })` принимает `ContainerWidthOptions` и возвращает `containerRef`, `width` и `mounted`. Флаг `mounted` становится истинным после первого измерения или при явной ширине.
 - `useResponsiveLayout(options)` принимает `ResponsiveLayoutProps<T>` и возвращает параметры текущего варианта, включая `gap`, `containerPadding`, `cellSize` и обработчик `onChange`. Используйте `layout` для чтения готовых координат. Для переноса по строкам укажите `compactor: wrapCompactor` и в хуке, и в `BoardGrid`, а в `layouts` передайте `boardInput`. Тогда автоматические карточки сохранят исходный порядок при смене числа колонок. В `ResponsiveBoardGrid` достаточно задать `compactor` один раз.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/responsiveboardgrid--measured)
+
 ```tsx
 import { useState } from 'react';
 import { BoardGrid, useResponsiveLayout, type ResponsiveLayouts } from 'board-grid';
@@ -772,6 +800,8 @@ export function MeasuredBoard() {
 ## Виртуализация больших досок
 
 Включите `virtualize` на `BoardGrid` или `ResponsiveBoardGrid`, если большинство карточек находится за пределами окна. Сетка учитывает прокрутку страницы и родительских контейнеров, в том числе при переключении между ними без перемонтирования доски. При `virtualize={true}` запас составляет две строки сверху и снизу. Значение `overscan` задаётся целым неотрицательным числом строк. Ноль оставляет только пересекающиеся с видимой областью строки.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardgrid--editable-list)
 
 ```tsx
 import { useState } from 'react';
@@ -830,6 +860,8 @@ export function LongBoard() {
 
 `GridMetrics` описывает корневую доску с обычными строками. Обязательна `width` в CSS-пикселях до вычета `containerPadding`, остальные параметры совпадают с `BoardGrid`. Точки отсчитываются от верхнего левого угла контейнера до применения CSS-масштаба. Для свёрнутых групп сначала получите видимую строку через `getDisplayRow`.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--coordinates)
+
 ```ts
 import { createLayout, findFreePosition, getCollisions, gridToPixels, pixelsToGrid } from 'board-grid/core';
 
@@ -862,6 +894,8 @@ if (rect.left !== 245 || getCollisions(items, candidate).length) throw new Error
 
 Тип `TransferOptions` включает параметры `GridOptions`, кроме `itemsPerRow`, а также `from`, `to`, `position` и `autoPlace`. Чтобы перенести карточку из вложенной группы, передайте полный путь, например `from: ['sales', 'online']`. За одну операцию функция изменяет обе части дерева.
 
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--transfer)
+
 ```ts
 import { createLayout, transferItem } from 'board-grid/core';
 
@@ -887,6 +921,8 @@ if (!items.some(item => item.i === 'orders')) throw new Error('Карточка 
 Сохраняйте раскладку в `onChange`. При добавлении или удалении карточек в приложении вызывайте тот же обработчик с новым массивом. Для адаптивной доски сохраняйте весь словарь вариантов.
 
 В этом примере у виджетов постоянные идентификаторы. В хранилище отправляются только координаты и размеры, а подписи остаются в приложении. Аргумент `saved` содержит уже разобранные и проверенные данные хранилища, `save` отвечает за запись.
+
+[Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/transfer--persistence)
 
 ```tsx
 import { useState } from 'react';
@@ -953,11 +989,14 @@ npm run dev
 
 ### Storybook
 
-После `npm ci` выполните `npm run storybook` и откройте [localhost:6006](http://localhost:6006/). Команда сначала собирает библиотеку. [Примеры](https://github.com/wmcomp/BoardGrid/tree/main/stories) используют публичные импорты `board-grid` и `board-grid/style.css`.
+После `npm ci` выполните `npm run storybook` и откройте [localhost:6006](http://localhost:6006/). Команда сначала собирает библиотеку. Каждый [пример](https://github.com/wmcomp/BoardGrid/tree/main/stories) можно скопировать кнопкой **Copy** на вкладке **Code**. Примеры для React включают импорт `board-grid/style.css`. В разделе **Core** можно менять параметры ползунком и скопировать функцию без зависимости от React.
 
 - **BoardGrid** — перемещение и изменение размера карточек, вложенные группы и виртуализация 1 000 заказов.
-- **useBoardGrid** — кнопки для перемещения, расширения и сброса карточки.
-- **ResponsiveBoardGrid** — переключение раскладки при изменении ширины контейнера.
+- **useBoardGrid** — изменение размера и позиции, добавление и удаление карточек, перенос в группу и обратно.
+- **BoardCard** — собственный заголовок, ручка и область переноса, фон, стили и позиционирование.
+- **Перенос и сохранение** — две доски, внешний каталог и восстановление раскладки из снимка в памяти.
+- **ResponsiveBoardGrid** — переключение раскладки и измерение ширины контейнера через `useResponsiveLayout`.
+- **Core** — пропорции и ограничения, уплотнение по строкам, поиск места, перевод координат в пиксели и перенос между группами.
 
 Для проверки сайта целиком выполните `npm run build`, затем `npm run preview`. Дашборд откроется в корне сайта, а Storybook — по пути `/storybook/`. GitHub Actions публикует их вместе из `dist/`. Для отдельной сборки Storybook в `dist/storybook/` используйте `npm run build:storybook`.
 
