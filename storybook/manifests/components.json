@@ -32,7 +32,7 @@
           "snippet": "const EditableList = () => <Metrics />;"
         }
       ],
-      "import": "import { Metrics } from 'board-grid';"
+      "import": "import { Metrics } from '@vauweb/board-grid';"
     },
     "useboardgrid": {
       "id": "useboardgrid",
@@ -60,7 +60,7 @@
           "snippet": "const Transfer = () => <Toolbar />;"
         }
       ],
-      "import": "import { Toolbar } from 'board-grid';"
+      "import": "import { Toolbar } from '@vauweb/board-grid';"
     },
     "boardcard": {
       "id": "boardcard",
@@ -93,7 +93,7 @@
           "snippet": "const Styleless = () => <Report />;"
         }
       ],
-      "import": "import { Report } from 'board-grid';"
+      "import": "import { Report } from '@vauweb/board-grid';"
     },
     "transfer": {
       "id": "transfer",
@@ -121,7 +121,7 @@
           "snippet": "const Persistence = () => <TwoBoards />;"
         }
       ],
-      "import": "import { TwoBoards } from 'board-grid';"
+      "import": "import { TwoBoards } from '@vauweb/board-grid';"
     },
     "responsiveboardgrid": {
       "id": "responsiveboardgrid",
@@ -144,7 +144,7 @@
           "snippet": "const Measured = () => <Reports />;"
         }
       ],
-      "import": "import { Reports } from 'board-grid';"
+      "import": "import { Reports } from '@vauweb/board-grid';"
     },
     "core": {
       "id": "core",
@@ -187,11 +187,11 @@
           "warning": "Incomplete snippet: `...exampleProps('transfer')` could not be resolved statically."
         }
       ],
-      "import": "import { CoreExample } from 'board-grid';"
+      "import": "import { CoreExample } from '@vauweb/board-grid';"
     }
   },
   "meta": {
     "docgen": "react-docgen",
-    "durationMs": 33
+    "durationMs": 23
   }
 }

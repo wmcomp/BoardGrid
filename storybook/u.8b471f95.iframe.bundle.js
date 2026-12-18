@@ -1,1 +1,0 @@
-"use strict";(globalThis.rspackChunkboard_grid||=[]).push([["u"],{"./node_modules/@mdx-js/react/index.js"(d,s,e){var r=e("./node_modules/@mdx-js/react/lib/index.js");e.d(s,{MDXProvider:()=>r.x})}}]);

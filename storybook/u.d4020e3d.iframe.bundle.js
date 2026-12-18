@@ -1,0 +1,1 @@
+"use strict";(globalThis.rspackChunk_vauweb_board_grid||=[]).push([["u"],{"./node_modules/@mdx-js/react/index.js"(d,e,s){var r=s("./node_modules/@mdx-js/react/lib/index.js");s.d(e,{MDXProvider:()=>r.x})}}]);

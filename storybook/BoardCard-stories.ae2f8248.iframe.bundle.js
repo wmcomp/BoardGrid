@@ -1,5 +1,5 @@
-"use strict";(globalThis.rspackChunkboard_grid||=[]).push([["p"],{"./stories/BoardCard.stories.ts"(e,r,a){a.r(r),a.d(r,{CustomHandle:()=>n,DragRegion:()=>l,Explicit:()=>i,Styleless:()=>c,__namedExportsOrder:()=>u,default:()=>d});var t=a("./node_modules/react/jsx-runtime.js"),o=a("./lib/index.js");a("./lib/style.css");var s=a("./node_modules/react/index.js"),d={component:function Report(){let[e,r]=(0,s.useState)("Мои заказы"),a={h:1,i:"orders",payload:{children:(0,t.jsx)("strong",{style:{fontSize:28},children:"1 482"})},title:"Заказы",w:4,x:0,y:0};return(0,t.jsxs)("div",{style:{maxWidth:420},children:[(0,t.jsxs)("label",{children:["Заголовок карточки",(0,t.jsx)("input",{onChange:e=>r(e.target.value),placeholder:"Заказы",style:{display:"block",marginBlock:12},value:e})]}),(0,t.jsx)(o.i,{cols:4,layouts:[a],readOnly:!0,renderItem:e=>(0,t.jsx)(o.j,{layout:e}),rowHeight:112,children:(0,t.jsx)(o.j,{layout:{...a,title:e||a.title},style:{background:"#e8eeff",borderRadius:12,padding:12}})})]})},parameters:{docs:{description:{component:"Измените локальный заголовок явной карточки или очистите поле, чтобы вернуть заголовок из `layouts`. В обоих случаях `renderItem` получает исходные данные доски, а число заказов берётся из `payload.children`."}}},title:"BoardCard"};let i={name:"Явная карточка и renderItem",parameters:{docs:{source:{code:`import { BoardCard, BoardGrid, type LayoutItem } from 'board-grid';
-import 'board-grid/style.css';
+"use strict";(globalThis.rspackChunk_vauweb_board_grid||=[]).push([["p"],{"./stories/BoardCard.stories.ts"(e,r,a){a.r(r),a.d(r,{CustomHandle:()=>n,DragRegion:()=>l,Explicit:()=>i,Styleless:()=>c,__namedExportsOrder:()=>u,default:()=>d});var t=a("./node_modules/react/jsx-runtime.js"),o=a("./lib/index.js");a("./lib/style.css");var s=a("./node_modules/react/index.js"),d={component:function Report(){let[e,r]=(0,s.useState)("Мои заказы"),a={h:1,i:"orders",payload:{children:(0,t.jsx)("strong",{style:{fontSize:28},children:"1 482"})},title:"Заказы",w:4,x:0,y:0};return(0,t.jsxs)("div",{style:{maxWidth:420},children:[(0,t.jsxs)("label",{children:["Заголовок карточки",(0,t.jsx)("input",{onChange:e=>r(e.target.value),placeholder:"Заказы",style:{display:"block",marginBlock:12},value:e})]}),(0,t.jsx)(o.i,{cols:4,layouts:[a],readOnly:!0,renderItem:e=>(0,t.jsx)(o.j,{layout:e}),rowHeight:112,children:(0,t.jsx)(o.j,{layout:{...a,title:e||a.title},style:{background:"#e8eeff",borderRadius:12,padding:12}})})]})},parameters:{docs:{description:{component:"Измените локальный заголовок явной карточки или очистите поле, чтобы вернуть заголовок из `layouts`. В обоих случаях `renderItem` получает исходные данные доски, а число заказов берётся из `payload.children`."}}},title:"BoardCard"};let i={name:"Явная карточка и renderItem",parameters:{docs:{source:{code:`import { BoardCard, BoardGrid, type LayoutItem } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Report() {
@@ -45,8 +45,8 @@ export function Report() {
   BoardDragHandle,
   BoardGrid,
   createLayout,
-} from 'board-grid';
-import 'board-grid/style.css';
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Sales() {
@@ -79,8 +79,12 @@ export function Sales() {
     </BoardGrid>
   );
 }
-`}}},render:function Sales(){let[e,r]=(0,s.useState)(()=>(0,o.V)([{i:"sales",payload:{children:"Продажи"},w:3}],{cols:6}));return(0,t.jsx)(o.i,{cols:6,customHandle:!0,layouts:e,onChange:r,renderItem:e=>(0,t.jsxs)("header",{style:{alignItems:"center",display:"flex",gap:8,padding:18},children:[(0,t.jsx)(o.R,{"aria-label":"Переместить продажи"}),(0,t.jsx)("strong",{children:e.payload?.children})]}),rowHeight:100,children:(0,t.jsx)(o.j,{layout:e[0],style:{background:"#dcf7ee",borderRadius:12}})})}},l={name:"Область переноса и фоновая сетка",parameters:{docs:{description:{story:"Захватите заголовок «График» и перенесите его на соседние ячейки. Поле периода исключено через `dragCancel`, поэтому в нём можно выделять текст."},source:{code:`import { BoardGrid, GridBackground, type LayoutInput } from 'board-grid';
-import 'board-grid/style.css';
+`}}},render:function Sales(){let[e,r]=(0,s.useState)(()=>(0,o.V)([{i:"sales",payload:{children:"Продажи"},w:3}],{cols:6}));return(0,t.jsx)(o.i,{cols:6,customHandle:!0,layouts:e,onChange:r,renderItem:e=>(0,t.jsxs)("header",{style:{alignItems:"center",display:"flex",gap:8,padding:18},children:[(0,t.jsx)(o.R,{"aria-label":"Переместить продажи"}),(0,t.jsx)("strong",{children:e.payload?.children})]}),rowHeight:100,children:(0,t.jsx)(o.j,{layout:e[0],style:{background:"#dcf7ee",borderRadius:12}})})}},l={name:"Область переноса и фоновая сетка",parameters:{docs:{description:{story:"Захватите заголовок «График» и перенесите его на соседние ячейки. Поле периода исключено через `dragCancel`, поэтому в нём можно выделять текст."},source:{code:`import {
+  BoardGrid,
+  GridBackground,
+  type LayoutInput,
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function DragArea() {
@@ -125,8 +129,8 @@ export function DragArea() {
     />
   );
 }
-`}}},render:function DragArea(){let[e,r]=(0,s.useState)([{h:2,i:"chart",w:3}]);return(0,t.jsx)(o.i,{background:(0,t.jsx)(o.N,{color:"#829aca66",size:1,variant:"lines"}),cols:6,containerPadding:[20,16],dragCancel:"button:not([data-board-drag]), input, .tools",dragHandle:".title, [data-board-drag]",dragThreshold:8,gap:[12,8],getItemLabel:()=>"График",layouts:e,onChange:r,renderItem:()=>(0,t.jsxs)("header",{className:"title",style:{background:"#e8eeff",borderRadius:10,cursor:"grab",flex:1,padding:20,touchAction:"none"},children:[(0,t.jsx)("strong",{children:"График"}),(0,t.jsx)("input",{"aria-label":"Период",defaultValue:"Декабрь",style:{boxSizing:"border-box",marginTop:12,width:"100%"}})]}),rowHeight:64,rows:3})}},c={name:"Свои стили и позиционирование",parameters:{docs:{description:{story:"Потяните за стрелку в углу и переключите способ позиционирования. Параметр `styleless` отключает стандартную тему. В примере стили карточки и фокуса заданы через атрибуты `data-*`."},source:{code:`import { BoardGrid, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+`}}},render:function DragArea(){let[e,r]=(0,s.useState)([{h:2,i:"chart",w:3}]);return(0,t.jsx)(o.i,{background:(0,t.jsx)(o.N,{color:"#829aca66",size:1,variant:"lines"}),cols:6,containerPadding:[20,16],dragCancel:"button:not([data-board-drag]), input, .tools",dragHandle:".title, [data-board-drag]",dragThreshold:8,gap:[12,8],getItemLabel:()=>"График",layouts:e,onChange:r,renderItem:()=>(0,t.jsxs)("header",{className:"title",style:{background:"#e8eeff",borderRadius:10,cursor:"grab",flex:1,padding:20,touchAction:"none"},children:[(0,t.jsx)("strong",{children:"График"}),(0,t.jsx)("input",{"aria-label":"Период",defaultValue:"Декабрь",style:{boxSizing:"border-box",marginTop:12,width:"100%"}})]}),rowHeight:64,rows:3})}},c={name:"Свои стили и позиционирование",parameters:{docs:{description:{story:"Потяните за стрелку в углу и переключите способ позиционирования. Параметр `styleless` отключает стандартную тему. В примере стили карточки и фокуса заданы через атрибуты `data-*`."},source:{code:`import { BoardGrid, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function PlainBoard() {
@@ -225,4 +229,4 @@ export function PlainBoard() {
   },
   render: PlainBoard,
 }`,...c.parameters?.docs?.source}}}}}]);
-//# sourceMappingURL=BoardCard-stories.be2f5a00.iframe.bundle.js.map
+//# sourceMappingURL=BoardCard-stories.ae2f8248.iframe.bundle.js.map
