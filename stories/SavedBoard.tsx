@@ -1,5 +1,5 @@
-import { BoardGrid, createLayout, type LayoutItem } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout, type LayoutItem } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function SavedBoard() {

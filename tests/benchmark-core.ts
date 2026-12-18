@@ -6,7 +6,7 @@ import {
   transferItem,
   updateLayout,
   wrapCompactor,
-} from 'board-grid/core';
+} from '@vauweb/board-grid/core';
 
 // Only the operation and a single output read are timed. Build reusable
 // inputs outside the loop, with no proxies or instrumentation in this process.

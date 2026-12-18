@@ -6,7 +6,7 @@ import { after, before, type TestContext } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createRsbuild } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
-import { BoardGrid, type BoardGridProps } from 'board-grid';
+import { BoardGrid, type BoardGridProps } from '@vauweb/board-grid';
 import {
   type Browser,
   type BrowserContextOptions,
@@ -80,7 +80,7 @@ export async function openGrid(
     `<!doctype html><body style="margin:0"><main style="width:${width}px">${html}</main>`,
   );
   await page.addStyleTag({
-    path: fileURLToPath(import.meta.resolve('board-grid/style.css')),
+    path: fileURLToPath(import.meta.resolve('@vauweb/board-grid/style.css')),
   });
   return page;
 }

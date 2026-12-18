@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BoardCard, BoardGrid } from 'board-grid';
+import { BoardCard, BoardGrid } from '@vauweb/board-grid';
 import { createElement } from 'react';
 import { checkTargets, fixture, openApp, openGrid } from './fixtures.ts';
 

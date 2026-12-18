@@ -6,10 +6,10 @@ import {
   type LayoutItem,
   ResponsiveBoardGrid,
   type ResponsiveLayouts,
-} from 'board-grid';
+} from '@vauweb/board-grid';
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import 'board-grid/style.css';
+import '@vauweb/board-grid/style.css';
 
 // Exercise the public package with live React events and no demo styles.
 function BrowserBoard() {

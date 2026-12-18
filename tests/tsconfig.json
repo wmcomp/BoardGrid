@@ -1,8 +1,8 @@
 {
 	"compilerOptions": {
 		"paths": {
-			"board-grid": ["../src/components/index.ts"],
-			"board-grid/core": ["../src/components/BoardGrid/core.ts"]
+			"@vauweb/board-grid": ["../src/components/index.ts"],
+			"@vauweb/board-grid/core": ["../src/components/BoardGrid/core.ts"]
 		},
 		"types": ["@testing-library/jest-dom", "node"]
 	},

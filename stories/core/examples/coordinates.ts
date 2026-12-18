@@ -4,7 +4,7 @@ import {
   getCollisions,
   gridToPixels,
   pixelsToGrid,
-} from 'board-grid/core';
+} from '@vauweb/board-grid/core';
 
 export function placeCard(w = 2) {
   const metrics = {

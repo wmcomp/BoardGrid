@@ -1,5 +1,8 @@
-import { ResponsiveBoardGrid, type ResponsiveLayouts } from 'board-grid';
-import 'board-grid/style.css';
+import {
+  ResponsiveBoardGrid,
+  type ResponsiveLayouts,
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Reports({ readOnly = false }) {

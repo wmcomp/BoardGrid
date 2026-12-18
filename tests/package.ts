@@ -72,13 +72,15 @@ function checkConsumer(
     ],
     { cwd: app, stdio: 'inherit' },
   );
-  const pkg = join(app, 'node_modules/board-grid');
+  const pkg = join(app, 'node_modules/@vauweb/board-grid');
   const read = (file: string) => readFileSync(join(pkg, file), 'utf8');
   const manifest = JSON.parse(read('package.json'));
+  assert.equal(manifest.name, '@vauweb/board-grid');
   assert.ok(!manifest.private);
+  assert.equal(manifest.publishConfig?.access, 'public');
   assert.equal(manifest.license, 'MIT');
   assert.match(read('LICENSE'), /MIT License/);
-  assert.equal(archive, `board-grid-${manifest.version}.tgz`);
+  assert.equal(archive, `vauweb-board-grid-${manifest.version}.tgz`);
   const readme = read('README.md');
   assert.ok(read('lib/style.css').length > 0);
   for (const doc of [readme, read('ROADMAP.md')]) {
@@ -99,13 +101,13 @@ function checkConsumer(
       `import assert from 'node:assert/strict';
        import { createElement } from 'react';
        import { renderToStaticMarkup } from 'react-dom/server';
-       import { BoardGrid, GridBackground, ResponsiveBoardGrid } from 'board-grid';
+       import { BoardGrid, GridBackground, ResponsiveBoardGrid } from '@vauweb/board-grid';
        const layouts = [{i:'item',title:'Orders'}];
        assert.match(renderToStaticMarkup(createElement(BoardGrid,{layouts})), /Orders/);
        const background = createElement(GridBackground);
        assert.match(renderToStaticMarkup(createElement(BoardGrid,{layouts,background})), /data-board-background="lines"/);
        assert.match(renderToStaticMarkup(createElement(ResponsiveBoardGrid,{layouts:{lg:layouts}})), /Orders/);
-       assert.match(import.meta.resolve('board-grid/style.css'), /lib\\/style\\.css$/);`,
+       assert.match(import.meta.resolve('@vauweb/board-grid/style.css'), /lib\\/style\\.css$/);`,
     ],
     { cwd: app, stdio: 'inherit' },
   );
@@ -116,10 +118,10 @@ function checkConsumer(
     [
       '--input-type=module',
       '-e',
-      `import { createLayout, transferItem, updateLayout } from 'board-grid/core';
+      `import { createLayout, transferItem, updateLayout } from '@vauweb/board-grid/core';
      import assert from 'node:assert/strict';
      import { readFileSync } from 'node:fs';
-     const code = readFileSync(new URL(import.meta.resolve('board-grid/core')));
+     const code = readFileSync(new URL(import.meta.resolve('@vauweb/board-grid/core')));
      const isolated = await import('data:text/javascript;base64,' + code.toString('base64'));
      assert.deepEqual(Object.keys(isolated).sort(), [
        'createLayout', 'fastHorizontalCompactor', 'fastVerticalCompactor', 'findFreePosition',
@@ -162,7 +164,7 @@ function checkConsumer(
   );
   assert.ok(blocks.some(([, , code]) => code.includes('transferItem')));
   const sources = blocks.map(([, extension, code], index) => {
-    assert.ok(/from 'board-grid(?:\/core)?'/.test(code));
+    assert.ok(/from '@vauweb\/board-grid(?:\/core)?'/.test(code));
     const name = `Example${index}.${extension}`;
     writeFileSync(join(app, name), code);
     return name;

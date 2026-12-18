@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { type BoardGridProps, GridBackground, gridToPixels } from 'board-grid';
+import {
+  type BoardGridProps,
+  GridBackground,
+  gridToPixels,
+} from '@vauweb/board-grid';
 import { createElement } from 'react';
 import {
   afterPaint,

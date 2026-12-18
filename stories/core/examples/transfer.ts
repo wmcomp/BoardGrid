@@ -1,4 +1,4 @@
-import { createLayout, transferItem } from 'board-grid/core';
+import { createLayout, transferItem } from '@vauweb/board-grid/core';
 
 export function transferOrders(step = 3) {
   let items = createLayout([

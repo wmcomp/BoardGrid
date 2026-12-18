@@ -1,4 +1,8 @@
-import { BoardGrid, type BoardGridProps, useBoardGrid } from 'board-grid';
+import {
+  BoardGrid,
+  type BoardGridProps,
+  useBoardGrid,
+} from '@vauweb/board-grid';
 
 export function BenchmarkHookBoard({
   cols,

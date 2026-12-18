@@ -1,5 +1,5 @@
 {
-	"name": "board-grid",
+	"name": "@vauweb/board-grid",
 	"version": "1.0.0",
 	"description": "Editable React dashboard grids with nested groups, responsive layouts, keyboard controls and row virtualization.",
 	"keywords": [

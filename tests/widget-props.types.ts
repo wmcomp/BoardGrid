@@ -1,5 +1,5 @@
-import type { BoardGridProps, LayoutInput } from 'board-grid';
-import { createLayout, type LayoutItem } from 'board-grid/core';
+import type { BoardGridProps, LayoutInput } from '@vauweb/board-grid';
+import { createLayout, type LayoutItem } from '@vauweb/board-grid/core';
 
 type Metric = { name: string };
 const component = ({ name }: Metric) => name.toUpperCase();

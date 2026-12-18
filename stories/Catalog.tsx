@@ -1,5 +1,5 @@
-import { BoardGrid, GridBackground, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, GridBackground, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Catalog({ autoPlaceOnDrop = false }) {

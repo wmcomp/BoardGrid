@@ -30,7 +30,13 @@ BoardGrid — библиотека React для редактируемых да�
 
 Библиотека распространяется по [лицензии MIT](LICENSE). Приложению нужны React 19 и React DOM 19.
 
-Скачайте артефакт `board-grid-package` из успешного запуска [GitHub Actions](https://github.com/wmcomp/BoardGrid/actions/workflows/pages.yml) и извлеките из него файл `.tgz`. Также можно получить проверенный архив из [исходников](https://github.com/wmcomp/BoardGrid). Версии Node.js и npm для сборки указаны в [AGENTS.md](https://github.com/wmcomp/BoardGrid/blob/main/AGENTS.md#requirements).
+После публикации пакета в npm установите его в каталоге приложения.
+
+```sh
+npm install @vauweb/board-grid
+```
+
+Если нужная версия ещё не опубликована, скачайте артефакт `board-grid-package` из успешного запуска [GitHub Actions](https://github.com/wmcomp/BoardGrid/actions/workflows/pages.yml) и извлеките из него файл `.tgz`. Также можно получить проверенный архив из [исходников](https://github.com/wmcomp/BoardGrid). Версии Node.js и npm для сборки указаны в [AGENTS.md](https://github.com/wmcomp/BoardGrid/blob/main/AGENTS.md#requirements).
 
 ```sh
 git clone https://github.com/wmcomp/BoardGrid.git
@@ -42,16 +48,16 @@ npm run test:package
 Скрипт `prepack` собирает библиотеку при каждом `npm pack`. Команда `npm run test:package` дополнительно проверяет установку и сохраняет этот же архив в `release/`. В каталоге приложения укажите путь к нему. В примере приложение и BoardGrid находятся в соседних каталогах.
 
 ```sh
-npm install ../BoardGrid/release/board-grid-1.0.0.tgz
+npm install ../BoardGrid/release/vauweb-board-grid-1.0.0.tgz
 ```
 
 | Импорт | Что доступно |
 | --- | --- |
-| `board-grid` | Компоненты, хуки, функции расчёта и типы TypeScript. |
-| `board-grid/style.css` | Геометрия сетки и стандартная тема. Подключите один раз в приложении, в том числе при `styleless`. |
-| `board-grid/core` | Расчёт раскладки в Node.js, браузере или воркере без загрузки React, DOM и стилей. |
+| `@vauweb/board-grid` | Компоненты, хуки, функции расчёта и типы TypeScript. |
+| `@vauweb/board-grid/style.css` | Геометрия сетки и стандартная тема. Подключите один раз в приложении, в том числе при `styleless`. |
+| `@vauweb/board-grid/core` | Расчёт раскладки в Node.js, браузере или воркере без загрузки React, DOM и стилей. |
 
-Используйте сборщик с поддержкой ESM и импорта CSS. Для TypeScript установите `@types/react@19` и `@types/react-dom@19`, выберите `moduleResolution: "bundler"` или `"nodenext"` в ESM-проекте. Декларация для `board-grid/style.css` уже входит в пакет.
+Используйте сборщик с поддержкой ESM и импорта CSS. Для TypeScript установите `@types/react@19` и `@types/react-dom@19`, выберите `moduleResolution: "bundler"` или `"nodenext"` в ESM-проекте. Декларация для `@vauweb/board-grid/style.css` уже входит в пакет.
 
 ## Быстрый старт
 
@@ -61,8 +67,8 @@ npm install ../BoardGrid/release/board-grid-1.0.0.tgz
 
 ```tsx
 import { useState } from 'react';
-import { BoardGrid, createLayout } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 type Metric = { name: string; value: number };
 
@@ -190,8 +196,8 @@ export function Dashboard() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/useboardgrid--edit-layout)
 
 ```tsx
-import { BoardGrid, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Editor() {
   const grid = useBoardGrid({
@@ -268,8 +274,8 @@ export function Editor() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--explicit)
 
 ```tsx
-import { BoardCard, BoardGrid, type LayoutItem } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardCard, BoardGrid, type LayoutItem } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Report() {
   const item: LayoutItem = {
@@ -302,8 +308,8 @@ export function Report() {
 
 ```tsx
 import { useState } from 'react';
-import { BoardCard, BoardDragHandle, BoardGrid, createLayout } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardCard, BoardDragHandle, BoardGrid, createLayout } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Sales() {
   const [items, setItems] = useState(() =>
@@ -336,13 +342,13 @@ export function Sales() {
 
 Для настройки стандартной темы задайте CSS-переменные на обёртке доски. Цвета ручек задают `--board-card-handle-color` и `--board-card-resize-color`, фон и границу групп — `--board-group-background` и `--board-group-border`. Отступ дочерней сетки регулирует `--board-group-inset`.
 
-В режиме `styleless` библиотека отключает свою тему групп, заголовков, кнопок, выделения и подсветки переноса. Остаются размеры и положение элементов, зоны захвата, стандартные индикаторы ручек и клавиатурное управление. Подключите `board-grid/style.css` для геометрии. Группы наследуют режим, отдельная `BoardGrid` внутри виджета настраивается независимо. У `BoardCard` можно указать свой `styleless`.
+В режиме `styleless` библиотека отключает свою тему групп, заголовков, кнопок, выделения и подсветки переноса. Остаются размеры и положение элементов, зоны захвата, стандартные индикаторы ручек и клавиатурное управление. Подключите `@vauweb/board-grid/style.css` для геометрии. Группы наследуют режим, отдельная `BoardGrid` внутри виджета настраивается независимо. У `BoardCard` можно указать свой `styleless`.
 
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--styleless)
 
 ```tsx
-import { BoardGrid, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function PlainBoard() {
   const grid = useBoardGrid({
@@ -405,7 +411,7 @@ export function PlainBoard() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--resize)
 
 ```ts
-import { createLayout, updateLayout, type GridOptions } from 'board-grid/core';
+import { createLayout, updateLayout, type GridOptions } from '@vauweb/board-grid/core';
 
 const options: GridOptions = {
   cols: 12,
@@ -425,7 +431,7 @@ if (next[0].w !== 6 || next[0].h !== 3) throw new Error('Неверный раз
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--video)
 
 ```ts
-import { createLayout, getCellSize, updateLayout, type ItemConstraint } from 'board-grid/core';
+import { createLayout, getCellSize, updateLayout, type ItemConstraint } from '@vauweb/board-grid/core';
 
 const metrics = { width: 740, cols: 6, rowHeight: 40, gap: [20, 10], containerPadding: 20 } as const;
 const options = { cols: metrics.cols, cellSize: getCellSize(metrics) };
@@ -450,7 +456,7 @@ if (moved[0].h !== 5 || moved[0].y !== 1) throw new Error('Проверьте п
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--wrap)
 
 ```ts
-import { createLayout, wrapCompactor } from 'board-grid/core';
+import { createLayout, wrapCompactor } from '@vauweb/board-grid/core';
 
 const layout = createLayout(
   [{ i: 'a', w: 3, h: 2 }, { i: 'b', w: 2 }, { i: 'c', w: 1 }],
@@ -459,7 +465,7 @@ const layout = createLayout(
 if (layout[1].y !== 2 || layout[2].x !== 2) throw new Error('Неверный перенос строки');
 ```
 
-`fastVerticalCompactor` и `fastHorizontalCompactor` можно передавать в `compactor` или вызывать с массивом `GridBox` и параметрами `{ cols, rows }`. Режимы `compactType="vertical"` и `compactType="horizontal"` уже используют эти алгоритмы. На плотных данных время линейно по числу карточек. Для разреженных координат или широких диапазонов используется обход за O(n log n) с памятью O(n). Все три функции доступны из `board-grid` и `board-grid/core`.
+`fastVerticalCompactor` и `fastHorizontalCompactor` можно передавать в `compactor` или вызывать с массивом `GridBox` и параметрами `{ cols, rows }`. Режимы `compactType="vertical"` и `compactType="horizontal"` уже используют эти алгоритмы. На плотных данных время линейно по числу карточек. Для разреженных координат или широких диапазонов используется обход за O(n log n) с памятью O(n). Все три функции доступны из `@vauweb/board-grid` и `@vauweb/board-grid/core`.
 
 ## Перемещение и прилипание
 
@@ -470,9 +476,9 @@ if (layout[1].y !== 2 || layout[2].x !== 2) throw new Error('Неверный п
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/boardcard--drag-region)
 
 ```tsx
-import { BoardGrid, GridBackground, type LayoutInput } from 'board-grid';
+import { BoardGrid, GridBackground, type LayoutInput } from '@vauweb/board-grid';
 import { useState } from 'react';
-import 'board-grid/style.css';
+import '@vauweb/board-grid/style.css';
 
 export function Editor() {
   const [items, setItems] = useState<LayoutInput[]>([{ i: 'chart', w: 3, h: 2 }]);
@@ -557,8 +563,8 @@ export function Editor() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/useboardgrid--transfer)
 
 ```tsx
-import { BoardGrid, createLayout, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Finance() {
   const grid = useBoardGrid({
@@ -614,7 +620,7 @@ export function Finance() {
 
 Чтобы уменьшить высоту заголовка, задайте `collapsedGroupHeight`. Например, при `rowHeight={144}`, `collapsedGroupHeight={67}` и `gap={12}` следующая группа начинается через 79 пикселей от начала свёрнутой. Для расчёта прокрутки передайте те же параметры четвёртым аргументом `getDisplayRow(items, collapsedGroups, item.y, { rowHeight, collapsedGroupHeight, gap })` и умножьте результат на шаг строки.
 
-Сворачивание не меняет `layouts` и не вызывает `onChange`. Дочерняя сетка и ручки изменения размера размонтируются до раскрытия. Вложенные группы запоминают своё состояние отдельно для каждого пути. Для прокрутки к карточке используйте `getDisplayRow(items, collapsedGroups, item.y)` из `board-grid`, где `items` — рассчитанная раскладка текущей сетки. Функция `positionStrategy` получает видимые координаты и размеры, а `renderItem` и `renderGroupHeader` — исходные.
+Сворачивание не меняет `layouts` и не вызывает `onChange`. Дочерняя сетка и ручки изменения размера размонтируются до раскрытия. Вложенные группы запоминают своё состояние отдельно для каждого пути. Для прокрутки к карточке используйте `getDisplayRow(items, collapsedGroups, item.y)` из `@vauweb/board-grid`, где `items` — рассчитанная раскладка текущей сетки. Функция `positionStrategy` получает видимые координаты и размеры, а `renderItem` и `renderGroupHeader` — исходные.
 
 В собственном заголовке используйте второй аргумент `renderGroupHeader` типа `GroupHeaderControls`. При `collapsible` выведите кнопку с доступным названием, задайте ей `aria-expanded={!collapsed}` и `onClick={toggle}`. Атрибут `data-board-collapsed` отмечает свёрнутую группу.
 
@@ -626,8 +632,8 @@ export function Finance() {
 
 ```tsx
 import { useState } from 'react';
-import { BoardGrid, createLayout } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function TwoBoards() {
   const [boards, setBoards] = useState(() => ({
@@ -669,8 +675,8 @@ export function TwoBoards() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/transfer--external-catalog)
 
 ```tsx
-import { BoardGrid, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Catalog() {
   const grid = useBoardGrid({ cols: 6 });
@@ -715,8 +721,8 @@ export function Catalog() {
 
 ```tsx
 import { useState } from 'react';
-import { ResponsiveBoardGrid, type ResponsiveLayouts } from 'board-grid';
-import 'board-grid/style.css';
+import { ResponsiveBoardGrid, type ResponsiveLayouts } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Reports() {
   const [layouts, setLayouts] = useState<ResponsiveLayouts>({
@@ -770,8 +776,8 @@ export function Reports() {
 
 ```tsx
 import { useState } from 'react';
-import { BoardGrid, useResponsiveLayout, type ResponsiveLayouts } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, useResponsiveLayout, type ResponsiveLayouts } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function MeasuredBoard() {
   const [layouts, setLayouts] = useState<ResponsiveLayouts>({
@@ -805,8 +811,8 @@ export function MeasuredBoard() {
 
 ```tsx
 import { useState } from 'react';
-import { BoardGrid, type LayoutInput } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, type LayoutInput } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function LongBoard() {
   const [layouts, setLayouts] = useState<LayoutInput[]>(() =>
@@ -845,7 +851,7 @@ export function LongBoard() {
 
 ## Расчёт без React
 
-Через `board-grid/core` доступны `createLayout`, `updateLayout`, `transferItem`, функции уплотнения, геометрии и их типы. Это отдельный ESM-файл без импортов React, DOM и CSS. Общие типы карточек содержат необязательные поля React, поэтому TypeScript-проекту нужны типы React.
+Через `@vauweb/board-grid/core` доступны `createLayout`, `updateLayout`, `transferItem`, функции уплотнения, геометрии и их типы. Это отдельный ESM-файл без импортов React, DOM и CSS. Общие типы карточек содержат необязательные поля React, поэтому TypeScript-проекту нужны типы React.
 
 ### Проверка места и преобразование координат
 
@@ -863,7 +869,7 @@ export function LongBoard() {
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--coordinates)
 
 ```ts
-import { createLayout, findFreePosition, getCollisions, gridToPixels, pixelsToGrid } from 'board-grid/core';
+import { createLayout, findFreePosition, getCollisions, gridToPixels, pixelsToGrid } from '@vauweb/board-grid/core';
 
 const metrics = { width: 480, cols: 4, gap: [10, 5], rowHeight: 50, containerPadding: [25, 15] } as const;
 const items = createLayout([{ i: 'a', w: 2 }], { cols: metrics.cols });
@@ -897,7 +903,7 @@ if (rect.left !== 245 || getCollisions(items, candidate).length) throw new Error
 [Попробовать в Storybook](https://wmcomp.github.io/BoardGrid/storybook/?path=/story/core--transfer)
 
 ```ts
-import { createLayout, transferItem } from 'board-grid/core';
+import { createLayout, transferItem } from '@vauweb/board-grid/core';
 
 let items = createLayout([
   { i: 'a', title: 'Продажи', w: 6, h: 4, children: [] },
@@ -926,8 +932,8 @@ if (!items.some(item => item.i === 'orders')) throw new Error('Карточка 
 
 ```tsx
 import { useState } from 'react';
-import { BoardGrid, createLayout, type LayoutItem } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout, type LayoutItem } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 type Cell = Pick<LayoutItem, 'i' | 'x' | 'y' | 'w' | 'h'>;
 
@@ -967,7 +973,7 @@ export function SavedBoard({ saved, save }: {
 | --- | --- |
 | Карточки видны, но их нельзя передвинуть | Убедитесь, что передан `onChange`, не включён `readOnly`, у карточки нет `static` или `isDraggable: false`. При `customHandle` добавьте `BoardDragHandle`. |
 | После отпускания карточка возвращается обратно | Сохраните результат `onChange` и передайте его в `layouts`. Если обработчик не вызван, проверьте [условия отмены](#когда-сетка-отменяет-жест). |
-| Сетка не занимает ожидаемую высоту | Проверьте импорт `board-grid/style.css`, ширину контейнера и значение `rowHeight`. По умолчанию высота строки зависит от ширины колонки. |
+| Сетка не занимает ожидаемую высоту | Проверьте импорт `@vauweb/board-grid/style.css`, ширину контейнера и значение `rowHeight`. По умолчанию высота строки зависит от ширины колонки. |
 | `createLayout` выдаёт `RangeError` | Проверьте уникальность `i`, границы групп и пересечения. Для автоматической расстановки пропустите координаты подвижных карточек. |
 | Перенос в другую сетку отклонён | Проверьте свободное место, совпадение идентификаторов, `isBounded` и `canDrop`. Для двух досок дополнительно проверьте `transferGroup` и оба `onChange`. |
 | После прокрутки исчезли введённые данные | При виртуализации храните черновики вне виджета по `i`. Невидимые карточки могут размонтироваться. |
@@ -989,7 +995,7 @@ npm run dev
 
 ### Storybook
 
-После `npm ci` выполните `npm run storybook` и откройте [localhost:6006](http://localhost:6006/). Команда сначала собирает библиотеку. Каждый [пример](https://github.com/wmcomp/BoardGrid/tree/main/stories) можно скопировать кнопкой **Copy** на вкладке **Code**. Примеры для React включают импорт `board-grid/style.css`. В разделе **Core** можно менять параметры ползунком и скопировать функцию без зависимости от React.
+После `npm ci` выполните `npm run storybook` и откройте [localhost:6006](http://localhost:6006/). Команда сначала собирает библиотеку. Каждый [пример](https://github.com/wmcomp/BoardGrid/tree/main/stories) можно скопировать кнопкой **Copy** на вкладке **Code**. Примеры для React включают импорт `@vauweb/board-grid/style.css`. В разделе **Core** можно менять параметры ползунком и скопировать функцию без зависимости от React.
 
 - **BoardGrid** — перемещение и изменение размера карточек, вложенные группы и виртуализация 1 000 заказов.
 - **useBoardGrid** — изменение размера и позиции, добавление и удаление карточек, перенос в группу и обратно.
@@ -1106,6 +1112,6 @@ Stryker засчитывает `Timeout` в Mutation Score. Чтобы убед�
 
 `npm run test:performance` проверяет объём работы на фиксированных раскладках. Тесты подсчитывают обращения к полям карточек, обходы входных массивов и число интервалов после сжатия координат. Эти же проверки входят в `npm test` и в мутационный прогон.
 
-`npm run bench:core` собирает библиотеку, измеряет операции `board-grid/core` в Node.js и затем запускает `test:performance`. Браузер для этой команды не нужен. Для каждой операции на 16, 256 и 4 096 карточках выводятся медиана в микросекундах (`medianUs`) и затраты на одну карточку в наносекундах (`nsPerCard`). Сравнивайте одну и ту же операцию при росте числа карточек.
+`npm run bench:core` собирает библиотеку, измеряет операции `@vauweb/board-grid/core` в Node.js и затем запускает `test:performance`. Браузер для этой команды не нужен. Для каждой операции на 16, 256 и 4 096 карточках выводятся медиана в микросекундах (`medianUs`) и затраты на одну карточку в наносекундах (`nsPerCard`). Сравнивайте одну и ту же операцию при росте числа карточек.
 
 Время зависит от машины и служит для сравнения. Команда завершится с ошибкой при неверном результате или превышении лимита операций. При смене алгоритма проверьте его на тех же раскладках перед обновлением лимитов.

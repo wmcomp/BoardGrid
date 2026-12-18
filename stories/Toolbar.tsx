@@ -1,5 +1,10 @@
-import { BoardCard, BoardGrid, GridBackground, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import {
+  BoardCard,
+  BoardGrid,
+  GridBackground,
+  useBoardGrid,
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Toolbar({ showResizeHandles = true }) {
   const initial = [{ i: 'Отчёт', w: 2 }];

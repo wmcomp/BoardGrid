@@ -1,5 +1,5 @@
-import { BoardGrid, createLayout, GridBackground } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout, GridBackground } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function TwoBoards({ linked = true }) {

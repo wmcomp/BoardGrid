@@ -23,9 +23,9 @@ Build the library and demo separately. Keep demo data, storage, routing, global 
 
 | Public import | Source | Output |
 | --- | --- | --- |
-| `board-grid` | `src/components/index.ts` | `lib/index.js` and `lib/index.d.ts` |
-| `board-grid/core` | `src/components/BoardGrid/core.ts` | `lib/core.js` and `lib/BoardGrid/core.d.ts` |
-| `board-grid/style.css` | Component styles and `src/components/BoardGrid/style.css.d.ts` | `lib/style.css` and `lib/style.css.d.ts` |
+| `@vauweb/board-grid` | `src/components/index.ts` | `lib/index.js` and `lib/index.d.ts` |
+| `@vauweb/board-grid/core` | `src/components/BoardGrid/core.ts` | `lib/core.js` and `lib/BoardGrid/core.d.ts` |
+| `@vauweb/board-grid/style.css` | Component styles and `src/components/BoardGrid/style.css.d.ts` | `lib/style.css` and `lib/style.css.d.ts` |
 
 Keep the core entry usable without React, the DOM, CSS or other runtime imports. Rsbuild bundles the ESM entries and CSS. TypeScript emits declarations using `tsconfig.lib.json`. The MIT package builds via `prepack` on `npm pack`. The archive includes `lib/`, `package.json`, `LICENSE`, `README.md` and `ROADMAP.md`.
 
@@ -45,7 +45,7 @@ The demo starts in `src/demo/index.tsx`. It mounts the router, loads the global 
 
 Run lint, type checking, tests and both builds after moving modules or changing public exports. Update `tests/architecture.test.ts` when changing an architectural rule. It checks layer boundaries, public imports, component names, type placement and module constants. Biome checks for import cycles.
 
-`tests/package.ts` checks that relative links in both packaged Markdown files resolve inside the archive. Use repository URLs for files outside the archive. Each `ts` or `tsx` block in the README compiles separately as a strict ESM consumer under Bundler and NodeNext. Include an import from `'board-grid'` or `'board-grid/core'` in each block. The test also executes the `ts` examples in Node.js and checks the core bundle in isolation.
+`tests/package.ts` checks that relative links in both packaged Markdown files resolve inside the archive. Use repository URLs for files outside the archive. Each `ts` or `tsx` block in the README compiles separately as a strict ESM consumer under Bundler and NodeNext. Include an import from `'@vauweb/board-grid'` or `'@vauweb/board-grid/core'` in each block. The test also executes the `ts` examples in Node.js and checks the core bundle in isolation.
 
 The [npm aliases](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) in `package.json` let `tsc` use TypeScript 7 for checks and declarations while the architecture tests import the TypeScript 6 API from `typescript`. jsdom stays on 31.2.x because Rstest 0.12.6 loads `jsdom/lib/generated/idl/utils`, which jsdom 31.3 removed.
 

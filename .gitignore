@@ -8,7 +8,7 @@ node_modules
 dist/
 /lib/
 /release/
-/board-grid-*.tgz
+/vauweb-board-grid-*.tgz
 
 # Profile
 .rspack-profile-*/

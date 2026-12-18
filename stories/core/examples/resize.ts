@@ -1,4 +1,8 @@
-import { createLayout, type GridOptions, updateLayout } from 'board-grid/core';
+import {
+  createLayout,
+  type GridOptions,
+  updateLayout,
+} from '@vauweb/board-grid/core';
 
 export function resizeChart(dx = 2) {
   const options: GridOptions = {

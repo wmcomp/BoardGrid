@@ -6,7 +6,7 @@ import { pluginReact } from '@rsbuild/plugin-react';
 import {
   fastHorizontalCompactor,
   fastVerticalCompactor,
-} from 'board-grid/core';
+} from '@vauweb/board-grid/core';
 import { type Browser, chromium } from 'playwright-core';
 
 type Sample = {

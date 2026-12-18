@@ -3,8 +3,8 @@ import {
   BoardDragHandle,
   BoardGrid,
   createLayout,
-} from 'board-grid';
-import 'board-grid/style.css';
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Sales() {

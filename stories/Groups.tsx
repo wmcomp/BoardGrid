@@ -1,5 +1,5 @@
-import { BoardGrid, createLayout, useBoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, createLayout, useBoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 
 export function Groups({ collapsibleGroups = true }) {
   const grid = useBoardGrid({

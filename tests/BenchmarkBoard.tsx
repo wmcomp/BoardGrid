@@ -4,10 +4,10 @@ import {
   createLayout,
   type LayoutInput,
   type LayoutItem,
-} from 'board-grid';
+} from '@vauweb/board-grid';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import 'board-grid/style.css';
+import '@vauweb/board-grid/style.css';
 import { BenchmarkHookBoard } from './BenchmarkHookBoard';
 
 function BenchmarkBoard(props: BoardGridProps) {

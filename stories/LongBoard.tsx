@@ -1,5 +1,5 @@
-import { BoardGrid, type LayoutInput } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid, type LayoutInput } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function LongBoard() {

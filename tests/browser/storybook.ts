@@ -21,8 +21,8 @@ test('Storybook on GitHub Pages renders the grid and its source code', async (t)
     .filter({ hasText: 'export function Metrics' });
   await source.waitFor();
   const code = await source.innerText();
-  assert.match(code, /from ['"]board-grid['"]/);
-  assert.match(code, /import ['"]board-grid\/style\.css['"]/);
+  assert.match(code, /from ['"]@vauweb\/board-grid['"]/);
+  assert.match(code, /import ['"]@vauweb\/board-grid\/style\.css['"]/);
   assert.match(code, /<BoardGrid\b/);
 
   await docs.getByRole('button', { name: 'Свернуть группу «Продажи»' }).click();

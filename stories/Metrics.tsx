@@ -1,5 +1,9 @@
-import { BoardGrid, type BoardGridProps, createLayout } from 'board-grid';
-import 'board-grid/style.css';
+import {
+  BoardGrid,
+  type BoardGridProps,
+  createLayout,
+} from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useState } from 'react';
 
 export function Metrics({

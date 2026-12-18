@@ -1,5 +1,5 @@
-import { BoardGrid } from 'board-grid';
-import 'board-grid/style.css';
+import { BoardGrid } from '@vauweb/board-grid';
+import '@vauweb/board-grid/style.css';
 import { useMemo } from 'react';
 
 export function VirtualList({ overscan = 2 }) {

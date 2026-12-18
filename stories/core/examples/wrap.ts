@@ -1,4 +1,4 @@
-import { createLayout, wrapCompactor } from 'board-grid/core';
+import { createLayout, wrapCompactor } from '@vauweb/board-grid/core';
 
 export function wrapCards(cols = 4) {
   return createLayout(

@@ -3,7 +3,7 @@ import {
   getCellSize,
   type ItemConstraint,
   updateLayout,
-} from 'board-grid/core';
+} from '@vauweb/board-grid/core';
 
 export function moveVideo(width = 740) {
   const metrics = {
